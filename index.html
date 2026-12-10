@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cemara Laundry</title>
+  <meta name="theme-color" content="#0A4A25">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Cemara">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="img/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="progress" class="progress" hidden></div>
+
+  <!-- ===== LOGIN ===== -->
+  <div id="loginScreen" class="login" hidden>
+    <div class="bubble b1"></div><div class="bubble b2"></div><div class="bubble b3"></div><div class="bubble b4"></div>
+    <section class="login-hero">
+      <img src="img/logo.png" alt="Cemara Laundry">
+      <h2>Kelola laundry jadi lebih mudah</h2>
+      <p>Kasir, antrean cucian, pelanggan, dan laporan dalam satu aplikasi yang cepat dan nyaman dipakai di HP maupun komputer kasir.</p>
+      <div class="values"><span>Bersih</span><span>Cepat</span><span>Harum Bersahabat</span></div>
+    </section>
+    <form id="loginForm" class="login-card" autocomplete="off" novalidate>
+      <img class="login-logo" src="img/logo.png" alt="Cemara Laundry">
+      <h1>Masuk</h1>
+      <p class="muted">Gunakan username dan PIN Anda.</p>
+      <label class="field"><span>Username</span>
+        <input id="loginUser" name="username" type="text" inputmode="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required placeholder="mis. kasir1">
+      </label>
+      <label class="field"><span>PIN</span>
+        <span class="pin-wrap"><input id="loginPin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required placeholder="••••••"><button type="button" class="icon-btn" id="pinEye" aria-label="Tampilkan PIN">👁</button></span>
+      </label>
+      <p id="loginError" class="form-error" role="alert" hidden></p>
+      <button id="loginBtn" class="btn btn-primary btn-block" type="submit">Masuk</button>
+      <p class="small muted center mt"><a href="harga.html">Lihat daftar harga</a> · <a href="cek.html">Cek status cucian</a></p>
+    </form>
+    <p id="configWarn" class="config-warn" hidden>⚠️ Alamat server belum diisi. Buka <code>js/config.js</code> lalu isi <code>GAS_URL</code> dengan URL <code>/exec</code> dari Google Apps Script.</p>
+  </div>
+
+  <!-- ===== APLIKASI ===== -->
+  <div id="appShell" class="shell" hidden>
+    <aside id="sidebar" class="sidebar" aria-label="Menu utama"></aside>
+    <div class="main">
+      <header id="topbar" class="topbar"></header>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+    <nav id="bottomNav" class="bottom-nav" aria-label="Menu cepat"></nav>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="true"></div>
+  <div id="modalRoot"></div>
+  <div id="printArea" aria-hidden="true"></div>
+  <style id="printPage"></style>
+
+  <script src="js/config.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/printer.js"></script>
+  <script src="js/pages.js"></script>
+  <script src="js/pages2.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/pwa.js"></script>
+</body>
+</html>
