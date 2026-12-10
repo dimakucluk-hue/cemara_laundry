@@ -13,6 +13,19 @@
   }
   var waNum = function (hp) { var d = String(hp || '').replace(/\D/g, ''); return d.indexOf('0') === 0 ? '62' + d.slice(1) : d; };
 
+  function ongkirHtml(d) {
+    var t = d.ongkir_tarif;
+    if (!t || !t.length) return '<p>Gratis untuk jarak sampai ' + esc(d.ongkir_gratis_km) + ' km. Di atas itu ongkir ' + rp(d.ongkir_flat) + '.</p>';
+    var sblm = null;
+    return t.map(function (r) {
+      var label = r.sd === null || r.sd === undefined
+        ? 'Lebih dari ' + esc(sblm) + ' km'
+        : (sblm === null ? 'Sampai ' + esc(r.sd) + ' km' : 'Di atas ' + esc(sblm) + ' km sampai ' + esc(r.sd) + ' km');
+      sblm = r.sd;
+      return '<div class="prow"><span>' + label + '</span><b>' + (Number(r.tarif) > 0 ? rp(r.tarif) : 'Gratis') + '</b></div>';
+    }).join('');
+  }
+
   // ---------- harga ----------
   function initHarga() {
     var box = $('#hargaBox'); if (!box) return;
@@ -25,7 +38,7 @@
         return '<section class="pcard"><h2>' + esc(k) + '</h2>' + grp[k].map(function (l) {
           return '<div class="prow"><div><b>' + esc(l.nama) + '</b><div class="muted small">' + (l.min_kg ? 'min. ' + esc(l.min_kg) + ' kg · ' : '') + (l.durasi_jam ? 'selesai ±' + esc(l.durasi_jam) + ' jam' : '') + '</div></div><div class="price">' + rp(l.harga) + '<small>/' + esc(l.satuan) + '</small></div></div>';
         }).join('') + '</section>';
-      }).join('') + '<section class="pcard"><h2>Antar-jemput</h2><p>Gratis untuk jarak sampai ' + esc(d.ongkir_gratis_km) + ' km. Di atas itu ongkir ' + rp(d.ongkir_flat) + '.</p></section>';
+      }).join('') + '<section class="pcard"><h2>Antar-jemput</h2>' + ongkirHtml(d) + '</section>';
       if (d.telepon) { var a = $('#waCta'); a.href = 'https://wa.me/' + waNum(d.telepon) + '?text=' + encodeURIComponent('Halo ' + d.usaha + ', saya mau tanya layanan laundry.'); a.hidden = false; }
       $('#alamat').textContent = d.alamat || '';
     });

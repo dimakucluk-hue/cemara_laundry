@@ -157,10 +157,9 @@
     });
     let ongkir = 0, ongkirNote = '';
     if (p.tipe === 'Kiloan Antar-Jemput') {
-      const j = parseFloat(p.jarak), batas = CL.cfgNum('ONGKIR_GRATIS_KM', 2), flat = CL.cfgNum('ONGKIR_FLAT', 10000);
+      const j = parseFloat(p.jarak);
       if (p.jarak === '' || isNaN(j)) ongkirNote = 'Isi jarak untuk menghitung ongkir.';
-      else if (j >= batas) { ongkir = flat; ongkirNote = `Jarak ${num(j)} km (mulai ${batas} km) → ongkir ${rp(flat)}`; }
-      else ongkirNote = `Jarak ${num(j)} km → GRATIS ongkir (di bawah ${batas} km)`;
+      else { const h = CL.hitungOngkir(j); ongkir = h.tarif; ongkirNote = `Jarak ${num(j)} km (${CL.labelOngkir(h.i)}) → ${h.tarif > 0 ? 'ongkir ' + rp(h.tarif) : 'GRATIS ongkir'}`; }
       if (isSpv() && p.ongkirManual !== '') { ongkir = Math.max(0, Number(p.ongkirManual) || 0); ongkirNote += ' · diubah manual'; }
     }
     const diskon = Math.min(sub, Math.max(0, Math.round(Number(p.diskon) || 0)));
@@ -424,7 +423,7 @@
       <div class="row wrap mt"><button class="btn btn-ghost grow" data-act="cetak" data-id="${t.trx_id}">${icon('print')} Cetak</button>
         ${wa ? html`<a class="btn btn-wa grow" href="${wa}" target="_blank" rel="noopener">${icon('wa')} Struk WA</a>` : ''}
         ${waSiap && ['Siap', 'Diantar'].indexOf(t.status_order) >= 0 ? html`<a class="btn btn-wa grow" href="${waSiap}" target="_blank" rel="noopener">${icon('wa')} Kabari: cucian siap</a>` : ''}
-        ${isSpv() && !t.batal && t.status_order !== 'Selesai' ? html`<button class="btn btn-danger grow" data-act="trxBatal" data-id="${t.trx_id}">Batalkan</button>` : ''}</div>`;
+        ${!t.batal && (isOwner() || (isSpv() && t.status_order !== 'Selesai')) ? html`<button class="btn btn-danger grow" data-act="trxBatal" data-id="${t.trx_id}" data-selesai="${t.status_order === 'Selesai' ? '1' : ''}">Batalkan</button>` : ''}</div>`;
     const m = CL.modalBody(); if (m) mount(m, body); else modal('Detail order', body, { wide: true, noFocus: true });
   }
   CL.acts.trxStatus = async (btn) => {
@@ -437,7 +436,7 @@
     if (CL.ok(r)) { toast(r.message); delete S.payRid[key]; trxModal(r.data); CL.refreshShift && CL.refreshShift(); }
   };
   CL.acts.trxBatal = (el) => {
-    modal('Batalkan transaksi', html`<form data-form="trxBatal" data-id="${el.dataset.id}"><p class="muted">Transaksi yang dibatalkan tidak masuk omzet. Jika sudah ada pembayaran, kembalikan uang pelanggan secara manual.</p>${field('Alasan pembatalan', html`<input type="text" name="alasan" required placeholder="mis. salah input / pelanggan batal">`)}<button class="btn btn-danger btn-block" type="submit">Ya, batalkan transaksi</button></form>`);
+    modal('Batalkan transaksi', html`<form data-form="trxBatal" data-id="${el.dataset.id}"><p class="muted">Transaksi yang dibatalkan tidak masuk omzet. Jika sudah ada pembayaran, kembalikan uang pelanggan secara manual. Stok perlengkapan yang terjual di nota ini dikembalikan otomatis.</p>${el.dataset.selesai ? html`<p class="notice">Nota ini sudah berstatus <b>Selesai</b> dan cucian kemungkinan sudah diambil pelanggan. Pastikan ini memang salah input sebelum melanjutkan.</p>` : ''}${field('Alasan pembatalan', html`<input type="text" name="alasan" required placeholder="mis. salah input / pelanggan batal">`)}<button class="btn btn-danger btn-block" type="submit">Ya, batalkan transaksi</button></form>`);
   };
   CL.forms.trxBatal = async (form) => {
     const r = await api('batalTransaksi', { trx_id: form.dataset.id, alasan: new FormData(form).get('alasan') }, { write: true });
@@ -634,13 +633,23 @@
   // ==========================================================================
   // PENGATURAN (Owner)
   // ==========================================================================
+  const tarifRows = (t) => t.map((r, i) => html`<div class="grid2 tarif-row" style="align-items:end" data-i="${i}">
+      ${field(r.sd === null ? 'Jarak terjauh' : (i === 0 ? 'Sampai dengan (km)' : 'Sampai dengan (km)'), r.sd === null ? html`<input type="text" value="lebih jauh dari itu" disabled>` : html`<input type="number" step="0.1" min="0.1" class="t-sd" value="${r.sd}" required>`)}
+      <div class="row" style="gap:6px;align-items:end">${field('Ongkir (Rp)', html`<input type="number" min="0" step="500" class="t-tarif" value="${r.tarif}" required>`)}
+      ${t.length > 2 && r.sd !== null ? html`<button type="button" class="btn btn-sm btn-ghost" data-act="tarifHapus" data-i="${i}" aria-label="Hapus baris">✕</button>` : ''}</div></div>`);
+  const bacaTarif = () => $$('#tarifBox .tarif-row').map((el) => { const sd = $('.t-sd', el); return { sd: sd ? Number(sd.value) : null, tarif: Math.max(0, Number($('.t-tarif', el).value) || 0) }; });
+  CL.acts.tarifTambah = () => { const t = bacaTarif(), akhir = t.pop(), sblm = t.length ? Number(t[t.length - 1].sd) || 0 : 0; t.push({ sd: sblm + 3, tarif: akhir.tarif }); t.push(akhir); mount($('#tarifBox'), tarifRows(t)); };
+  CL.acts.tarifHapus = (el) => { const t = bacaTarif(); if (t.length <= 2) return; t.splice(Number(el.dataset.i), 1); mount($('#tarifBox'), tarifRows(t)); };
+
   P.pengaturan = function () {
     let shifts = []; try { shifts = JSON.parse(CL.cfg('SHIFT_LIST', '[]')); } catch (e) {}
     const c = (k, d) => CL.cfg(k, d);
     mount(view(), html`<div class="page-head"><h1>Pengaturan</h1></div>
       <form data-form="saveConfig" class="stack">
         <div class="card"><h3>Identitas usaha (tampil di struk)</h3>${field('Nama usaha', html`<input type="text" name="NAMA_USAHA" value="${c('NAMA_USAHA', '')}">`)}${field('Alamat', html`<input type="text" name="ALAMAT" value="${c('ALAMAT', '')}">`)}<div class="grid2">${field('Telepon', html`<input type="text" name="TELEPON" value="${c('TELEPON', '')}">`)}${field('Lebar kertas struk', html`<select name="LEBAR_STRUK">${opts([['58', '58 mm'], ['80', '80 mm']], c('LEBAR_STRUK', '58'))}</select>`)}</div>${field('Catatan kaki struk', html`<input type="text" name="FOOTER_STRUK" value="${c('FOOTER_STRUK', '')}">`)}</div>
-        <div class="card"><h3>Antar-jemput</h3><div class="grid2">${field('Gratis ongkir di bawah (km)', html`<input type="number" step="0.1" min="0" name="ONGKIR_GRATIS_KM" value="${c('ONGKIR_GRATIS_KM', 2)}">`)}${field('Ongkir flat mulai batas (Rp)', html`<input type="number" min="0" name="ONGKIR_FLAT" value="${c('ONGKIR_FLAT', 10000)}">`)}</div></div>
+        <div class="card"><h3>Ongkir antar-jemput</h3><p class="muted small">Tarif bertingkat menurut jarak. Baris dibaca dari atas: jarak yang <b>sama dengan atau kurang dari</b> batas memakai tarif baris itu. Baris terakhir berlaku untuk jarak yang lebih jauh.</p>
+          <div id="tarifBox">${tarifRows(CL.tarifOngkir())}</div>
+          <div class="row mt"><button type="button" class="btn btn-sm btn-ghost" data-act="tarifTambah">${icon('plus')} Tambah baris</button></div></div>
         <div class="card"><h3>Pengingat pelanggan tidur</h3><div class="grid3">${field('Kuning setelah (hari)', html`<input type="number" min="1" name="HARI_TIDUR" value="${c('HARI_TIDUR', 30)}">`)}${field('Merah setelah (hari)', html`<input type="number" min="1" name="HARI_TIDUR_MERAH" value="${c('HARI_TIDUR_MERAH', 60)}">`)}${field('Jeda setelah dihubungi (hari)', html`<input type="number" min="1" name="HARI_JEDA_HUBUNGI" value="${c('HARI_JEDA_HUBUNGI', 14)}">`)}</div></div>
         <div class="card"><h3>Shift</h3><p class="muted small">Aktifkan shift Malam saat sudah dibuka.</p>${shifts.map((s, i) => html`<div class="grid3" style="align-items:end"><label class="check"><input type="checkbox" name="sh_aktif_${i}" ${s.aktif !== false ? 'checked' : ''}> ${s.nama}</label>${field('Mulai', html`<input type="text" name="sh_mulai_${i}" value="${s.mulai}" pattern="[0-2][0-9]:[0-5][0-9]">`)}${field('Selesai', html`<input type="text" name="sh_selesai_${i}" value="${s.selesai}" pattern="[0-2][0-9]:[0-5][0-9]">`)}</div>`)}</div>
         <div class="card"><h3>Template WhatsApp</h3><p class="muted small">Kata dalam kurung kurawal diganti otomatis: {nama} {usaha} {nota} {total} {status_bayar} {estimasi} {info} {hari}</p>
@@ -651,7 +660,10 @@
     const fd = new FormData(form); let shifts = []; try { shifts = JSON.parse(CL.cfg('SHIFT_LIST', '[]')); } catch (e) {}
     shifts = shifts.map((s, i) => ({ nama: s.nama, mulai: fd.get('sh_mulai_' + i) || s.mulai, selesai: fd.get('sh_selesai_' + i) || s.selesai, aktif: fd.get('sh_aktif_' + i) === 'on' }));
     const items = { SHIFT_LIST: JSON.stringify(shifts) };
-    ['NAMA_USAHA', 'ALAMAT', 'TELEPON', 'LEBAR_STRUK', 'FOOTER_STRUK', 'ONGKIR_GRATIS_KM', 'ONGKIR_FLAT', 'HARI_TIDUR', 'HARI_TIDUR_MERAH', 'HARI_JEDA_HUBUNGI', 'TPL_WA_STRUK', 'TPL_WA_SIAP', 'TPL_WA_TIDUR'].forEach((k) => { items[k] = String(fd.get(k) == null ? '' : fd.get(k)); });
+    ['NAMA_USAHA', 'ALAMAT', 'TELEPON', 'LEBAR_STRUK', 'FOOTER_STRUK', 'HARI_TIDUR', 'HARI_TIDUR_MERAH', 'HARI_JEDA_HUBUNGI', 'TPL_WA_STRUK', 'TPL_WA_SIAP', 'TPL_WA_TIDUR'].forEach((k) => { items[k] = String(fd.get(k) == null ? '' : fd.get(k)); });
+    const tarif = bacaTarif();
+    if (tarif.some((r) => r.sd !== null && !(r.sd > 0))) return toast('Batas jarak harus lebih dari 0 km.', 'error');
+    items.ONGKIR_TARIF = JSON.stringify(tarif);
     const r = await api('saveConfig', { items }, { write: true });
     if (CL.ok(r)) { S.boot.config = r.data; toast(r.message); }
   };

@@ -19,7 +19,7 @@
   const val = (v) => (v instanceof Raw ? v.s : Array.isArray(v) ? v.map(val).join('') : v === false || v == null ? '' : esc(v));
   const html = (strs, ...vals) => new Raw(strs.reduce((a, s, i) => a + s + (i < vals.length ? val(vals[i]) : ''), ''));
   CL.esc = esc; CL.raw = raw; CL.html = html;
-  CL.mount = (el, r) => { el.innerHTML = r instanceof Raw ? r.s : String(r); return el; };
+  CL.mount = (el, r) => { el.innerHTML = Array.isArray(r) ? r.map((x) => (x instanceof Raw ? x.s : String(x))).join('') : r instanceof Raw ? r.s : String(r); return el; };
 
   // ---------- format ----------
   CL.rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -36,6 +36,24 @@
   CL.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
   CL.uid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).slice(0, 40);
   CL.cfg = (k, d) => { const v = CL.S.boot && CL.S.boot.config ? CL.S.boot.config[k] : undefined; return v === undefined || v === '' ? d : v; };
+  // Tarif ongkir bertingkat: [{sd:2,tarif:0},{sd:5,tarif:10000},{sd:null,tarif:15000}]
+  CL.tarifOngkir = () => {
+    try {
+      const a = JSON.parse(CL.cfg('ONGKIR_TARIF', ''));
+      if (Array.isArray(a) && a.length) return a.map((r) => ({ sd: r.sd === null || r.sd === undefined || r.sd === '' ? null : Number(r.sd), tarif: Math.max(0, Math.round(Number(r.tarif) || 0)) }));
+    } catch (e) { /* pakai pengaturan lama */ }
+    return [{ sd: CL.cfgNum('ONGKIR_GRATIS_KM', 2), tarif: 0 }, { sd: null, tarif: CL.cfgNum('ONGKIR_FLAT', 10000) }];
+  };
+  CL.hitungOngkir = (jarak) => {
+    const t = CL.tarifOngkir(), j = Number(jarak) || 0;
+    for (let i = 0; i < t.length; i++) if (t[i].sd === null || j <= t[i].sd) return { tarif: t[i].tarif, sd: t[i].sd, i };
+    return { tarif: t[t.length - 1].tarif, sd: null, i: t.length - 1 };
+  };
+  CL.labelOngkir = (i) => {
+    const t = CL.tarifOngkir(), r = t[i], sblm = i > 0 ? t[i - 1].sd : null;
+    if (r.sd === null) return 'lebih dari ' + CL.num(sblm) + ' km';
+    return (sblm === null ? 'sampai ' : 'di atas ' + CL.num(sblm) + ' km sampai ') + CL.num(r.sd) + ' km';
+  };
   CL.cfgNum = (k, d) => { const n = Number(CL.cfg(k, d)); return isFinite(n) ? n : d; };
 
   // ---------- ikon ----------
