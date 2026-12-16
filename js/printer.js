@@ -37,6 +37,71 @@
   };
   P.verifUrl = (t) => (t && t.kode_verifikasi ? location.origin + location.pathname.replace(/[^/]*$/, '') + 'cek.html#k=' + t.kode_verifikasi : '');
 
+  // ---------- label cucian (ditempel di keranjang / kantong) ----------
+  // Dicetak di printer yang sama. Isinya ringkas supaya mudah dibaca saat menyortir.
+  P.labelLines = function (t) {
+    const w = CL.cfg('LEBAR_STRUK', '58') === '80' ? 48 : 32, L = [];
+    const c = (s, o) => wrap(s, w).forEach((x) => L.push({ a: 'c', t: x, b: o && o.b, big: o && o.big }));
+    const lr = (a, b) => { a = asc(a); b = asc(b); const room = Math.max(0, w - b.length - 1); if (a.length > room) { L.push({ a: 'l', t: a.slice(0, w) }); L.push({ a: 'l', t: ' '.repeat(Math.max(0, w - b.length)) + b }); } else L.push({ a: 'l', t: a + ' '.repeat(w - a.length - b.length) + b }); };
+    const potong = (t.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0);
+    const satuan = (t.items && t.items[0] && t.items[0].satuan) || 'pcs';
+    c(CL.cfg('NAMA_USAHA', 'Cemara Laundry'));
+    c(String(t.nomor_nota || '').replace(/^.*-/, '') || '-', { b: 1, big: 1 });
+    c(t.nomor_nota);
+    L.push({ a: 'l', t: '-'.repeat(w) });
+    c(String(t.pelanggan_nama || '-'), { b: 1 });
+    if (t.pelanggan_hp) c(t.pelanggan_hp);
+    lr('Jumlah', CL.num(potong) + ' ' + satuan);
+    lr('Masuk', CL.tgl(t.tanggal));
+    if (t.estimasi_selesai) lr('Ambil', CL.tgl(t.estimasi_selesai));
+    lr('Tipe', String(t.tipe_order || '').replace('Kiloan ', ''));
+    if (t.sisa > 0) c('BELUM LUNAS: ' + rpTxt(t.sisa), { b: 1 });
+    if (t.catatan) wrap('Catatan: ' + t.catatan, w).forEach((x) => L.push({ a: 'l', t: x }));
+    return L;
+  };
+  P.escposLabel = function (t, salinan) {
+    const out = [], push = (...a) => a.forEach((x) => (Array.isArray(x) ? out.push(...x) : out.push(x)));
+    const text = (s) => { for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 0x7f); };
+    push(0x1b, 0x40);
+    const L = P.labelLines(t), n = Math.max(1, Math.min(5, Number(salinan) || 1));
+    for (let k = 0; k < n; k++) {
+      L.forEach((ln) => {
+        push(0x1b, 0x61, ln.a === 'c' ? 1 : 0); push(0x1b, 0x45, ln.b ? 1 : 0); push(0x1d, 0x21, ln.big ? 0x11 : 0);
+        text(ln.t); push(0x0a); push(0x1d, 0x21, 0); push(0x1b, 0x45, 0);
+      });
+      push(0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00);
+    }
+    return new Uint8Array(out);
+  };
+  P.labelHtml = function (t, salinan) {
+    const L = P.labelLines(t), n = Math.max(1, Math.min(5, Number(salinan) || 1)), blok = [];
+    for (let k = 0; k < n; k++) {
+      blok.push(CL.html`<div class="receipt label-blok">${L.map((ln) => CL.html`<div class="${(ln.a === 'c' ? 'c' : '') + (ln.b ? ' b' : '') + (ln.big ? ' big2' : '')}">${ln.t || ' '}</div>`)}</div>`);
+    }
+    return blok;
+  };
+  P.printLabel = async function (t) {
+    const salinan = Number(CL.cfg('LABEL_SALINAN', 1)) || 1, m = P.mode();
+    try {
+      if (m === 'bt') {
+        const chr = await P.connect(), data = P.escposLabel(t, salinan);
+        for (let i = 0; i < data.length; i += 100) { const part = data.slice(i, i + 100); if (chr.properties.writeWithoutResponse) await chr.writeValueWithoutResponse(part); else await chr.writeValue(part); await new Promise((r) => setTimeout(r, 25)); }
+        CL.toast('Label dikirim ke printer.'); return;
+      }
+      if (m === 'rawbt') {
+        const b = P.escposLabel(t, salinan); let s2 = '';
+        for (let i = 0; i < b.length; i++) s2 += String.fromCharCode(b[i]);
+        location.href = 'rawbt:base64,' + btoa(s2); return;
+      }
+    } catch (e) { CL.toast((e && e.message ? e.message : 'Printer gagal') + ' — memakai dialog cetak.', 'error'); }
+    const mm = CL.cfg('LEBAR_STRUK', '58') === '80' ? 72 : 48;
+    document.documentElement.style.setProperty('--rcpt-w', mm + 'mm');
+    document.getElementById('printPage').textContent = '@page{size:' + (mm + 10) + 'mm auto;margin:2mm}';
+    CL.mount(document.getElementById('printArea'), P.labelHtml(t, salinan));
+    setTimeout(() => window.print(), 80);
+  };
+  CL.acts.cetakLabel = (el) => { const t = CL.trxCache[el.dataset.id]; if (t) P.printLabel(t); };
+
   // ---------- byte ESC/POS ----------
   P.escpos = function (t) {
     const out = [], push = (...a) => a.forEach((x) => (Array.isArray(x) ? out.push(...x) : out.push(x)));
@@ -108,6 +173,82 @@
   // ---------- QR sebagai SVG (untuk pratinjau struk & halaman) ----------
   CL.qrSvg = (text, cell) => {
     try { const q = window.qrcode(0, 'M'); q.addData(String(text)); q.make(); return CL.raw(q.createSvgTag({ cellSize: cell || 3, margin: 0, scalable: true })); } catch (e) { return CL.raw(''); }
+  };
+
+  // ---------- struk sebagai gambar PNG (untuk dikirim lewat WhatsApp) ----------
+  P.png = function (t, skala) {
+    const lebar = CL.cfg('LEBAR_STRUK', '58') === '80' ? 576 : 384;   // titik printer thermal
+    const sc = skala || 1, pad = 12 * sc, fs = 20 * sc, lh = Math.round(fs * 1.25);
+    const L = P.lines(t), url = P.verifUrl(t);
+    let qr = null, qrPx = 0;
+    if (url) {
+      try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); qr = q; qrPx = Math.min(lebar - pad * 2, q.getModuleCount() * (6 * sc)); } catch (e) { qr = null; }
+    }
+    const tinggi = pad * 2 + L.reduce(function (a, ln) { return a + (ln.big ? lh * 2 : lh) + (ln.sp ? 6 * sc : 0); }, 0) + (qr ? qrPx + 46 * sc : 0);
+    const cv = document.createElement('canvas');
+    cv.width = lebar * sc; cv.height = Math.ceil(tinggi);
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#000'; g.textBaseline = 'top';
+    let y = pad;
+    L.forEach(function (ln) {
+      const big = !!ln.big, size = big ? fs * 1.8 : fs;
+      g.font = (ln.b || big ? '700 ' : '400 ') + size + 'px ui-monospace, "Courier New", monospace';
+      const w = g.measureText(ln.t).width;
+      const x = ln.a === 'c' ? (cv.width - w) / 2 : pad;
+      g.fillText(ln.t, Math.max(pad, x), y);
+      y += (big ? lh * 2 : lh) + (ln.sp ? 6 * sc : 0);
+    });
+    if (qr) {
+      const n = qr.getModuleCount(), cell = qrPx / n, x0 = (cv.width - qrPx) / 2;
+      y += 8 * sc;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(Math.round(x0 + c * cell), Math.round(y + r * cell), Math.ceil(cell), Math.ceil(cell));
+      y += qrPx + 6 * sc;
+      g.font = '400 ' + (fs * 0.7) + 'px ui-monospace, monospace';
+      const cap = 'Pindai untuk cek keaslian struk';
+      g.fillText(cap, Math.max(pad, (cv.width - g.measureText(cap).width) / 2), y);
+    }
+    return cv.toDataURL('image/png');
+  };
+  P.pngBlob = function (t) {
+    const d = P.png(t, 2), bin = atob(d.split(',')[1]), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: 'image/png' });
+  };
+  // Bagikan gambar struk: lewat share sheet HP (WhatsApp ikut muncul), atau unduh + buka chat.
+  CL.acts.strukGambar = async function (el) {
+    const t = CL.trxCache[el.dataset.id]; if (!t) return;
+    const nama = 'Struk-' + (t.nomor_nota || 'nota') + '.png';
+    let blob;
+    try { blob = P.pngBlob(t); } catch (e) { return CL.toast('Gagal membuat gambar struk: ' + e.message, 'error'); }
+    const file = new File([blob], nama, { type: 'image/png' });
+    const pesan = CL.waStruk ? CL.waStruk(t) : ('Struk ' + t.nomor_nota);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: pesan }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = nama; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    if (t.pelanggan_hp) window.open(CL.waLink(t.pelanggan_hp, pesan), '_blank', 'noopener');
+    CL.toast('Gambar struk diunduh. Lampirkan di chat WhatsApp yang terbuka.', 'info');
+  };
+  // Kirim otomatis lewat Fonnte (server mengunggah gambarnya ke Drive).
+  CL.acts.strukGambarWA = async function (el) {
+    const t = CL.trxCache[el.dataset.id]; if (!t) return;
+    if (!t.pelanggan_hp) return CL.toast('Pelanggan ini belum punya nomor WhatsApp.', 'error');
+    await CL.withBusy(el, async function () {
+      let png;
+      try { png = P.png(t, 2); } catch (e) { return CL.toast('Gagal membuat gambar: ' + e.message, 'error'); }
+      const r = await CL.api('kirimStrukWA', { trx_id: t.trx_id, png: png, hp: t.pelanggan_hp }, { write: true });
+      CL.toast(r.message, r.success ? 'success' : 'error');
+    });
+  };
+  CL.acts.strukPratinjau = (el) => {
+    const t = CL.trxCache[el.dataset.id]; if (!t) return;
+    let src = ''; try { src = P.png(t, 2); } catch (e) { return CL.toast('Gagal membuat gambar.', 'error'); }
+    CL.modal('Struk ' + t.nomor_nota, CL.html`<div style="text-align:center"><img src="${src}" alt="Struk ${t.nomor_nota}" style="max-width:100%;border:1px solid var(--line);border-radius:10px"></div>
+      <div class="row wrap mt"><button class="btn btn-primary grow" data-act="strukGambar" data-id="${t.trx_id}">Bagikan gambar</button>
+      ${CL.cfg('WA_AKTIF', '0') === '1' ? CL.html`<button class="btn btn-wa grow" data-act="strukGambarWA" data-id="${t.trx_id}">Kirim otomatis ke WA</button>` : ''}</div>`);
   };
 
   CL.acts.printerForm = () => {

@@ -44,6 +44,35 @@
     });
   }
 
+  // ---------- penilaian pelanggan (bintang) ----------
+  function nilaiBox(nota) {
+    return '<div class="pcard" id="nilaiBox"><h2>Bagaimana hasil cucian Anda?</h2>' +
+      '<p class="muted small">Penilaian Anda membantu kami memperbaiki layanan. Cukup sekali per nota.</p>' +
+      '<div class="stars" id="stars">' + [1, 2, 3, 4, 5].map(function (n) {
+        return '<button type="button" class="star" data-n="' + n + '" aria-label="' + n + ' bintang">\u2605</button>';
+      }).join('') + '</div>' +
+      '<textarea id="nilaiKomentar" rows="2" placeholder="Komentar (boleh dikosongkan)"></textarea>' +
+      '<button class="btn mt" id="nilaiKirim" data-nota="' + esc(nota) + '" disabled>Kirim penilaian</button></div>';
+  }
+  function pasangNilai() {
+    var box = $('#nilaiBox'); if (!box) return;
+    var pilih = 0, tombol = box.querySelectorAll('.star'), kirim = $('#nilaiKirim');
+    function cat() { for (var i = 0; i < tombol.length; i++) tombol[i].className = 'star' + (i < pilih ? ' on' : ''); }
+    for (var i = 0; i < tombol.length; i++) {
+      tombol[i].addEventListener('click', function () { pilih = Number(this.dataset.n); cat(); kirim.disabled = false; });
+    }
+    kirim.addEventListener('click', function () {
+      if (!pilih) return;
+      kirim.disabled = true; kirim.textContent = 'Mengirim…';
+      call('kirimRating', { nota: kirim.dataset.nota, bintang: pilih, komentar: $('#nilaiKomentar').value })
+        .then(function (r) {
+          box.innerHTML = r.success
+            ? '<h2>Terima kasih! \u2605'.concat(pilih > 1 ? ' \u00d7 ' + pilih : '', '</h2><p class="muted">Masukan Anda sudah kami terima.</p>')
+            : '<h2>Belum terkirim</h2><p class="notice small" style="padding:8px;border-radius:8px">' + esc(r.message) + '</p>';
+        });
+    });
+  }
+
   // ---------- cek status & verifikasi struk ----------
   function initCek() {
     var f = $('#cekForm'); if (!f) return;
@@ -52,7 +81,8 @@
       var i = d.tahap.indexOf(d.status_order);
       out.innerHTML = '<div class="pcard"><div class="muted small">Nota ' + esc(d.nota) + '</div><h2>Halo, ' + esc(d.nama_depan) + '!</h2>' +
         '<div class="stepper">' + d.tahap.map(function (t, k) { return '<div class="stp ' + (k < i ? 'done' : k === i ? 'now' : '') + '"><i>' + (k < i ? '✓' : k + 1) + '</i><span>' + esc(t) + '</span></div>'; }).join('') + '</div>' +
-        '<p class="mt">Status sekarang: <b>' + esc(d.status_order) + '</b> · Pembayaran: <b>' + esc(d.status_bayar) + '</b>' + (d.estimasi_selesai ? '<br>Estimasi selesai: ' + esc(new Date(d.estimasi_selesai).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })) : '') + '</p></div>';
+        '<p class="mt">Status sekarang: <b>' + esc(d.status_order) + '</b> · Pembayaran: <b>' + esc(d.status_bayar) + '</b>' + (d.estimasi_selesai ? '<br>Estimasi selesai: ' + esc(new Date(d.estimasi_selesai).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })) : '') + '</p></div>' + (d.boleh_nilai ? nilaiBox(d.nota) : d.sudah_nilai ? '<div class="pcard center muted small">Terima kasih, nota ini sudah Anda nilai.</div>' : '');
+      pasangNilai();
     }
     f.addEventListener('submit', function (e) {
       e.preventDefault(); var n = $('#nota').value.trim(); if (!n) return;
@@ -66,8 +96,9 @@
       call('verifikasi', { kode: kode }).then(function (r) {
         if (!r.success) { out.innerHTML = '<div class="pcard notice">' + esc(r.message) + '</div>'; return; }
         var d = r.data;
-        out.innerHTML = d.valid ? '<div class="pcard okc"><h2>✔ Struk ASLI</h2><p>Diterbitkan oleh <b>' + esc(d.usaha) + '</b></p><div class="prow"><span>Nota</span><b>' + esc(d.nota) + '</b></div><div class="prow"><span>Atas nama</span><b>' + esc(d.atas_nama) + '</b></div><div class="prow"><span>Total</span><b>' + rp(d.total) + '</b></div><div class="prow"><span>Pembayaran</span><b>' + esc(d.status_bayar) + '</b></div></div>'
+        out.innerHTML = d.valid ? '<div class="pcard okc"><h2>✔ Struk ASLI</h2><p>Diterbitkan oleh <b>' + esc(d.usaha) + '</b></p><div class="prow"><span>Nota</span><b>' + esc(d.nota) + '</b></div><div class="prow"><span>Atas nama</span><b>' + esc(d.atas_nama) + '</b></div><div class="prow"><span>Total</span><b>' + rp(d.total) + '</b></div><div class="prow"><span>Pembayaran</span><b>' + esc(d.status_bayar) + '</b></div></div>' + (d.boleh_nilai ? nilaiBox(d.nota) : '')
           : '<div class="pcard badc"><h2>✖ Tidak dikenali</h2><p>Struk ini tidak cocok dengan catatan kami. Hati-hati kemungkinan palsu.</p></div>';
+        pasangNilai();
       });
     }
   }

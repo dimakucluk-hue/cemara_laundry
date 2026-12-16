@@ -68,6 +68,48 @@
     mount(box, svgBars(seri));
   }
 
+  // Ringkasan bisnis bulan berjalan, ditulis sebagai kalimat biasa.
+  function ringkasBisnis(r) {
+    if (!r) return '';
+    const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const namaBulan = BLN[Number(r.bulan.slice(5, 7)) - 1] + ' ' + r.bulan.slice(0, 4);
+    const kalimat = [];
+    if (r.naik_pct !== null && r.naik_pct > 300) kalimat.push(html`Omzet bulan ini <b class="pos">jauh di atas</b> bulan lalu (${rp(r.omzet_lalu)}) — bulan lalu datanya masih sedikit, jadi persentasenya belum berarti.`);
+    else if (r.naik_pct !== null) kalimat.push(r.naik_pct >= 0
+      ? html`Omzet bulan ini <b class="pos">naik ${num(r.naik_pct)}%</b> dibanding bulan lalu (${rp(r.omzet_lalu)}).`
+      : html`Omzet bulan ini <b class="neg">turun ${num(Math.abs(r.naik_pct))}%</b> dibanding bulan lalu (${rp(r.omzet_lalu)}).`);
+    else if (r.omzet > 0) kalimat.push(html`Bulan lalu belum ada data pembanding.`);
+    if (r.target > 0) kalimat.push(r.rata_harian >= r.target_harian
+      ? html`Rata-rata ${rp(r.rata_harian)}/hari — <b class="pos">di atas</b> target harian ${rp(r.target_harian)}.`
+      : html`Rata-rata ${rp(r.rata_harian)}/hari, target harian ${rp(r.target_harian)}. Perlu <b>${rp(r.sisa_per_hari)}/hari</b> sampai akhir bulan untuk mengejar.`);
+    else kalimat.push(html`Target bulanan belum diisi. <button class="btn btn-sm btn-ghost" data-act="nav" data-v="target">Atur target</button>`);
+    if (r.biaya > 0) kalimat.push(html`Dari omzet ${rp(r.omzet)}, biaya tetap ${rp(r.biaya_tetap)} dan biaya tidak tetap ${rp(r.biaya_variabel)}, sisa <b class="${r.laba >= 0 ? 'pos' : 'neg'}">${rp(r.laba)}</b>${r.margin_pct !== null ? ' (' + num(r.margin_pct) + '% dari omzet)' : ''}.`);
+    if (r.piutang > 0) kalimat.push(html`Sebanyak ${rp(r.piutang)} dari omzet itu <b>belum diterima uangnya</b>.`);
+    return html`<div class="card mb"><div class="row between"><h3 style="margin:0">Ringkasan ${namaBulan}</h3><button class="btn btn-sm btn-ghost" data-act="nav" data-v="laporan">Analisis lengkap ${icon('chev')}</button></div>
+      <div class="stat-row mt mb"><div class="stat"><div class="l">Omzet</div><div class="n">${rp(r.omzet)}</div></div>
+        <div class="stat"><div class="l">Biaya</div><div class="n">${rp(r.biaya)}</div></div>
+        <div class="stat"><div class="l">Sisa (laba kotor)</div><div class="n ${r.laba >= 0 ? '' : 'neg'}">${rp(r.laba)}</div></div>
+        <div class="stat"><div class="l">Rata-rata per nota</div><div class="n">${rp(r.rata_nota)}</div></div></div>
+      ${r.target > 0 ? html`<div class="bar ${r.capai_pct >= 100 ? '' : 'warn'}"><i style="width:${Math.min(100, r.capai_pct || 0)}%"></i></div>
+        <div class="row between small mt mb"><span>${rp(r.omzet)} dari target ${rp(r.target)}</span><b>${num(r.capai_pct)}% · hari ke-${num(r.hari_berjalan)}/${num(r.hari_total)}</b></div>` : ''}
+      <ul class="stack" style="padding-left:18px;gap:6px;margin:0">${kalimat.map((k) => html`<li>${k}</li>`)}</ul></div>`;
+  }
+
+  // Peringatan operasional: cucian siap lama tak diambil, nota belum lunas, antrean menumpuk.
+  function perhatianBox(w) {
+    if (!w) return '';
+    const kartu = [];
+    if (w.siap_lama_n) kartu.push(html`<div class="notice mb"><b>⚠️ ${num(w.siap_lama_n)} cucian sudah siap tapi belum diambil</b> (lebih dari ${num(w.jam_batas)} jam)
+      <div class="small mt">${w.siap_lama.slice(0, 4).map((x) => x.nomor_nota + ' — ' + x.pelanggan_nama + ' (' + num(x.jam) + ' jam' + (x.sisa > 0 ? ', sisa ' + CL.rp(x.sisa) : '') + ')').join(' · ')}</div>
+      <div class="row mt"><button class="btn btn-sm" data-act="nav" data-v="order">Buka daftar order</button></div></div>`);
+    if (w.belum_lunas_n) kartu.push(html`<div class="notice danger mb"><b>⛔ ${num(w.belum_lunas_n)} nota belum lunas — total ${CL.rp(w.belum_lunas_total)}</b>
+      <div class="small mt">${w.belum_lunas.slice(0, 4).map((x) => x.nomor_nota + ' — ' + x.pelanggan_nama + ' (' + CL.rp(x.sisa) + ')').join(' · ')}</div>
+      <div class="row mt"><button class="btn btn-sm" data-act="nav" data-v="piutang">Buka piutang</button></div></div>`);
+    const antri = (w.antre && (Number(w.antre.Diterima) || 0) + (Number(w.antre.Dicuci) || 0) + (Number(w.antre.Dikeringkan) || 0) + (Number(w.antre.Disetrika) || 0)) || 0;
+    if (antri >= 10) kartu.push(html`<div class="notice blue mb"><b>ℹ️ ${num(antri)} cucian masih dalam proses</b> — antrean mulai menumpuk, cek pembagian mesin dan tenaga.</div>`);
+    return kartu;
+  }
+
   P.dashboard = async function (silent) {
     const v = view();
     if (!silent) mount(v, html`<div class="page-head"><h1>Beranda</h1></div>${skel(3)}`);
@@ -85,6 +127,8 @@
       <div class="page-head"><div><h1>${kasir ? 'Beranda Saya' : 'Beranda'}</h1><div class="muted small">${tglD(new Date())}${kasir ? ' · hanya transaksi Anda hari ini' : ''}</div></div>
         <button class="btn btn-primary" data-act="nav" data-v="kasir">${icon('plus')} Transaksi Baru</button></div>
       ${kasir && !sh ? html`<div class="notice mb">Anda belum membuka shift. <button class="btn btn-sm btn-primary" data-act="nav" data-v="shift">Buka shift</button></div>` : ''}
+      ${perhatianBox(D.perhatian)}
+      ${ringkasBisnis(D.ringkas)}
       <div class="kpis">
         <div class="kpi"><div class="lbl">${kasir ? 'Omzet saya hari ini' : 'Omzet hari ini'}</div><div class="val">${rp(D.omzet_hari)}</div>${capOmzet}</div>
         <div class="kpi blue"><div class="lbl">Transaksi hari ini</div><div class="val">${D.trx_hari}</div><span class="cap">${num(D.kg_hari)} kg cucian kiloan</span></div>
@@ -139,7 +183,7 @@
   // ==========================================================================
   // KASIR / POS
   // ==========================================================================
-  const posNew = (tipe) => ({ tipe: tipe || 'Kiloan Di Tempat', pel: null, baru: false, np: { nama: '', hp: '', alamat: '' }, q: '', hasil: [], items: [], jarak: '', alamat: '', kurir: '', jadwal: '', ongkirManual: '', diskon: '', catatan: '', metode: 'Tunai', mode: 'lunas', custom: '', diterima: '', rid: null });
+  const posNew = (tipe) => ({ tipe: tipe || 'Kiloan Di Tempat', pel: null, baru: false, np: { nama: '', hp: '', alamat: '' }, q: '', hasil: [], items: [], jarak: '', alamat: '', kurir: '', jadwal: '', ongkirManual: '', diskon: '', catatan: '', tanpaSetrika: false, metode: 'Tunai', mode: 'lunas', promo: null, kupon: '', kuponInfo: null, hadiahId: '', hadiahNama: '', custom: '', diterima: '', rid: null });
   const layananById = (id) => S.boot.layanan.find((l) => l.layanan_id === id);
 
   function posCalc() {
@@ -181,6 +225,7 @@
         <div class="stack">
           <div class="card"><div id="posTipe"></div></div>
           <div class="card" id="posPel"></div>
+          <div class="card" id="posPromo"></div>
           <div class="card" id="posCat"></div>
           <div class="card" id="posAJ" hidden></div>
         </div>
@@ -192,7 +237,7 @@
       <div class="sticky-pay" id="posBar"></div>`);
     posAll();
   };
-  function posAll() { posShiftWarn(); posTipe(); posPelRender(); posCat(); posAJ(); posCart(); posPay(); posRefresh(); }
+  function posAll() { posShiftWarn(); posTipe(); posPelRender(); posPromoRender(); posCat(); posAJ(); posCart(); posPay(); posRefresh(); }
   function posShiftWarn() {
     const el = $('#posShiftWarn'); if (!el) return;
     mount(el, role() === 'kasir' && !S.boot.shift_aktif ? html`<div class="notice mb">⚠️ Shift belum dibuka — transaksi tidak bisa disimpan. <button class="btn btn-sm btn-primary" data-act="nav" data-v="shift">Buka shift sekarang</button></div>` : '');
@@ -250,6 +295,7 @@
     mount($('#posCart'), html`<div class="card-head"><h3>Keranjang</h3><span class="badge" id="posCount"></span></div>
       <div id="posLines"></div>
       ${isSpv() ? field('Diskon (Rp) — Supervisor/Owner', html`<input type="number" inputmode="numeric" min="0" data-bind="pos.diskon" value="${p.diskon}" placeholder="0">`) : ''}
+      ${CL.alurTipe(p.tipe).indexOf('Disetrika') >= 0 ? html`<label class="check"><input type="checkbox" data-bind="pos.tanpaSetrika" ${p.tanpaSetrika ? 'checked' : ''}> Tanpa setrika (lipat saja)</label>` : ''}
       ${field('Catatan (opsional)', html`<input type="text" data-bind="pos.catatan" value="${p.catatan}" placeholder="mis. noda di kemeja putih, pisahkan warna">`)}
       <div id="posTotals"></div>`);
     posLines();
@@ -262,6 +308,7 @@
         <div class="qty"><button data-act="posQty" data-i="${i}" data-d="-1" aria-label="Kurangi">−</button><input type="number" inputmode="decimal" min="0" step="${l.satuan === 'kg' ? '0.1' : '1'}" data-bind="pos.items.${i}.qty" value="${it.qty}" aria-label="Jumlah ${l.nama}"><button data-act="posQty" data-i="${i}" data-d="1" aria-label="Tambah">+</button><span class="muted small">${l.satuan}</span></div>
         <button class="btn btn-sm btn-danger" data-act="posDel" data-i="${i}" style="justify-self:end">Hapus</button></div>`; })}` : html`<div class="empty" style="padding:18px"><b>Keranjang kosong</b>Ketuk layanan di sebelah untuk menambah.</div>`);
   }
+  const depositSaldo = () => { const d = S.pos.promo; if (!d || !d.kontrak) return 0; const k = d.kontrak.filter((x) => x.jenis === 'Deposit')[0]; return k ? Number(k.saldo) || 0 : 0; };
   function posPay() {
     const p = S.pos, c = posCalc();
     const modes = [['lunas', 'Lunas'], ['dp', 'DP 50%'], ['nanti', 'Bayar nanti'], ['custom', 'Sebagian']];
@@ -269,7 +316,8 @@
       ${c.selfWajib ? html`<div class="notice blue mb">Self service dibayar lunas di muka.</div>` : html`<div class="seg mb" style="flex-wrap:wrap">${modes.map(([v, l]) => html`<button data-act="posMode" data-v="${v}" class="${p.mode === v ? 'on' : ''}">${l}</button>`)}</div>`}
       ${!c.selfWajib && p.mode === 'custom' ? field('Jumlah dibayar sekarang (Rp)', html`<input type="number" inputmode="numeric" min="0" data-bind="pos.custom" value="${p.custom}">`) : ''}
       <div class="muted small" style="font-weight:800;margin-bottom:6px">Metode</div>
-      <div class="seg mb blue">${['Tunai', 'QRIS', 'Transfer'].map((m) => html`<button data-act="posMetode" data-v="${m}" class="${p.metode === m ? 'on' : ''}">${m}</button>`)}</div>
+      <div class="seg mb blue">${['Tunai', 'QRIS', 'Transfer'].concat(depositSaldo() > 0 ? ['Deposit'] : []).map((m) => html`<button data-act="posMetode" data-v="${m}" class="${p.metode === m ? 'on' : ''}">${m}</button>`)}</div>
+      ${p.metode === 'Deposit' ? html`<div class="notice blue mb small">Saldo deposit ${rp(depositSaldo())}. Yang dibayar sekarang dipotong dari saldo.</div>` : ''}
       <div id="posTunai"></div>
       <div id="posPaySum"></div>
       <button class="btn btn-primary btn-lg btn-block mt" data-act="posSubmit" id="posSubmit">Simpan Transaksi</button>`);
@@ -308,7 +356,53 @@
     if (t === 'Self Service') p.mode = 'lunas';
     posAll();
   };
-  CL.acts.posPelPilih = (el) => { const x = S.pos.hasil[Number(el.dataset.i)]; if (!x) return; S.pos.pel = x; if (!S.pos.alamat) S.pos.alamat = x.alamat || ''; S.pos.hasil = []; S.pos.q = ''; posPelRender(); posAJ(); posRefresh(); };
+  CL.acts.posPelPilih = (el) => { const x = S.pos.hasil[Number(el.dataset.i)]; if (!x) return; S.pos.pel = x; if (!S.pos.alamat) S.pos.alamat = x.alamat || ''; S.pos.hasil = []; S.pos.q = ''; posPelRender(); posAJ(); posRefresh(); muatPromo(x.pelanggan_id); };
+  async function muatPromo(pelangganId) {
+    S.pos.promo = null; posPromoRender();
+    if (!pelangganId) return;
+    const r = await api('stempelPelanggan', { pelanggan_id: pelangganId });
+    if (CL.ok(r, true) && S.pos.pel && S.pos.pel.pelanggan_id === pelangganId) { S.pos.promo = r.data; posPromoRender(); posPay(); posRefresh(); }
+  }
+  function posPromoRender() {
+    const el = $('#posPromo'); if (!el) return;
+    const p = S.pos, d = p.promo;
+    const kontrak = (d && d.kontrak) || [];
+    const dep = kontrak.filter((k) => k.jenis === 'Deposit')[0], pak = kontrak.filter((k) => k.jenis === 'PaketKg')[0], dis = kontrak.filter((k) => Number(k.diskon_persen) > 0)[0];
+    mount(el, html`<div class="card-head"><h3>Promo & kontrak</h3>${d ? html`<span class="badge ok">${d.saldo} stempel</span>` : ''}</div>
+      ${!p.pel ? html`<p class="muted small">Pilih pelanggan dulu untuk memakai stempel, kupon, atau kontrak.</p>` : html`
+        ${d && d.tunggakan && d.tunggakan.nota > 0 ? html`<div class="notice ${d.tunggakan.lewat ? 'danger' : ''} mb"><b>${d.tunggakan.lewat ? '⛔ Tunggakan lewat ' + num(d.tunggakan.batas) + ' hari' : '⚠️ Masih ada tagihan'}</b>
+          <div>${p.pel.nama} punya ${d.tunggakan.nota} nota belum lunas, total <b>${rp(d.tunggakan.total)}</b>. Nota tertua ${num(d.tunggakan.umur_hari)} hari lalu.</div>
+          <div class="small mt">${d.tunggakan.daftar.map((x) => x.nomor_nota + ' (' + rp(x.sisa) + ', ' + num(x.umur_hari) + ' hari)').join(' · ')}</div>
+          <div class="row mt"><button type="button" class="btn btn-sm" data-act="bukaPiutang">Buka daftar piutang</button></div></div>` : ''}
+        <div class="row wrap mb">${dis ? html`<span class="badge blue">Diskon ${num(dis.diskon_persen)}% — ${dis.nama}</span>` : ''}
+          ${dep ? html`<span class="badge ok">Deposit ${rp(dep.saldo)}</span>` : ''}
+          ${pak ? html`<span class="badge warn">Sisa paket ${num(pak.saldo)} kg</span>` : ''}</div>
+        ${dis || pak ? html`<p class="muted small mb">Diskon kontrak dan paket kg dipotong otomatis saat disimpan.</p>` : ''}
+        ${p.hadiahId ? html`<div class="notice ok mb small">🎁 Tukar hadiah: <b>${p.hadiahNama}</b> <button class="btn btn-sm btn-ghost" data-act="posHadiahBatal">Batal</button></div>`
+          : (d && d.hadiah.some((h) => h.cukup) ? html`<button class="btn btn-sm btn-primary mb" data-act="posHadiah">🎁 Tukar hadiah stempel</button>` : (d ? html`<p class="muted small mb">Belum ada hadiah yang bisa ditukar. Hadiah terdekat: ${d.hadiah.length ? d.hadiah[0].nama + ' (' + num(d.hadiah[0].stempel) + ' stempel)' : '—'}.</p>` : ''))}
+        <div class="row" style="gap:6px;align-items:end">${field('Kode kupon', html`<input type="text" id="posKupon" value="${p.kupon}" placeholder="mis. HEMAT5" autocomplete="off" style="text-transform:uppercase">`)}<button class="btn btn-sm" data-act="posCekKupon" style="margin-bottom:2px">Pakai</button></div>
+        ${p.kuponInfo ? html`<div class="notice ok small mt">✔ ${p.kuponInfo}</div>` : ''}`}`);
+  }
+  CL.acts.bukaPiutang = () => CL.go('piutang');
+  CL.acts['go-mesin'] = () => { CL.closeModal(true); CL.go('mesin'); };
+  CL.acts.posHadiahBatal = () => { S.pos.hadiahId = ''; S.pos.hadiahNama = ''; posPromoRender(); };
+  CL.acts.posHadiah = () => {
+    const d = S.pos.promo; if (!d) return;
+    modal('Tukar hadiah — ' + d.saldo + ' stempel', html`<div class="list">${d.hadiah.map((h) => html`<button class="item-card ${h.cukup ? '' : 'off'}" ${h.cukup ? raw('data-act="posHadiahPilih" data-id="' + CL.esc(h.hadiah_id) + '" data-nama="' + CL.esc(h.nama) + '"') : 'disabled'}>
+      <div class="l1"><span>${h.nama}</span><span>${num(h.stempel)} stempel</span></div><div class="muted small">${h.cukup ? 'Bisa ditukar sekarang' : 'Kurang ' + (num(h.stempel) - d.saldo) + ' stempel lagi'}</div></button>`)}</div>`);
+  };
+  CL.acts.posHadiahPilih = (el) => { S.pos.hadiahId = el.dataset.id; S.pos.hadiahNama = el.dataset.nama; closeModal(true); posPromoRender(); toast('Hadiah dipakai saat transaksi disimpan.'); };
+  CL.acts.posCekKupon = async (btn) => {
+    const inp = $('#posKupon'), kode = (inp ? inp.value : '').trim();
+    S.pos.kupon = kode; S.pos.kuponInfo = null;
+    if (!kode) { posPromoRender(); return; }
+    const c = posCalc();
+    await withBusy(btn, async () => {
+      const r = await api('cekKupon', { kode, pelanggan_id: S.pos.pel ? S.pos.pel.pelanggan_id : '', subtotal: c.sub, ongkir: c.ongkir, items: c.lines.map((x) => ({ layanan_id: x.l.layanan_id, qty: x.q, harga: x.l.harga, satuan: x.l.satuan, kategori: x.l.kategori })) });
+      if (r.success) { S.pos.kuponInfo = r.message; toast(r.message); } else { S.pos.kupon = ''; toast(r.message, 'error'); }
+      posPromoRender();
+    });
+  };
   CL.acts.posPelClear = () => { S.pos.pel = null; posPelRender(); };
   CL.acts.posPelBaru = () => { S.pos.baru = true; S.pos.np.nama = S.pos.q && !/\d{5,}/.test(S.pos.q) ? S.pos.q : ''; S.pos.np.hp = /\d{5,}/.test(S.pos.q) ? S.pos.q : ''; posPelRender(); };
   CL.acts.posPelBatal = () => { S.pos.baru = false; posPelRender(); };
@@ -332,6 +426,10 @@
     if (c.lines.some((x) => !(x.q > 0))) return toast('Ada layanan dengan jumlah 0. Isi jumlahnya atau hapus.', 'error');
     const pay = { tipe_order: p.tipe, items: c.lines.map((x) => ({ layanan_id: x.l.layanan_id, qty: x.q })), catatan: p.catatan, bayar: { jumlah: c.bayar, metode: p.metode } };
     if (p.pel) pay.pelanggan_id = p.pel.pelanggan_id;
+    if (p.kupon) pay.kupon_kode = p.kupon;
+    if (p.tanpaSetrika) pay.tanpa_setrika = true;
+    if (p.hadiahId) pay.hadiah_id = p.hadiahId;
+    if (p.metode === 'Deposit' && c.bayar > depositSaldo()) return toast('Saldo deposit tidak cukup. Kurangi jumlah bayar atau pilih metode lain.', 'error');
     else if (p.baru || p.np.nama || p.np.hp) pay.pelanggan = { nama: p.np.nama, hp: p.np.hp, alamat: p.np.alamat };
     if (p.tipe !== 'Self Service') { if (!p.pel && !(p.np.nama.trim() && p.np.hp.trim())) return toast('Pilih pelanggan, atau isi nama dan nomor HP pelanggan baru.', 'error'); }
     if (p.tipe === 'Kiloan Antar-Jemput') {
@@ -357,7 +455,10 @@
       ${t.dibulatkan && t.dibulatkan.length ? html`<div class="notice mb small">Berat dibulatkan ke minimum: ${t.dibulatkan.join('; ')}</div>` : ''}
       <div class="receipt-prev">${CL.strukHtml(t)}</div>
       <div class="row wrap mt"><button class="btn btn-primary grow" data-act="cetak" data-id="${t.trx_id}">${icon('print')} Cetak struk</button>
-        ${wa ? html`<a class="btn btn-wa grow" href="${wa}" target="_blank" rel="noopener">${icon('wa')} Kirim WhatsApp</a>` : ''}</div>
+        <button class="btn btn-ghost grow" data-act="cetakLabel" data-id="${t.trx_id}">${icon('tag')} Cetak label</button>
+        <button class="btn btn-ghost grow" data-act="strukPratinjau" data-id="${t.trx_id}">Struk gambar</button>
+        ${t.pelanggan_hp ? html`<button class="btn btn-wa grow" data-act="strukGambar" data-id="${t.trx_id}">${icon('wa')} Kirim struk (gambar)</button>` : ''}
+        ${wa ? html`<a class="btn btn-ghost grow" href="${wa}" target="_blank" rel="noopener">${icon('wa')} Kirim teks</a>` : ''}</div>
       <button class="btn btn-ghost btn-block mt" data-act="closeModal">Selesai — transaksi baru</button>`, { wide: false });
   }
   CL.acts.cetak = (el) => { const t = CL.trxCache[el.dataset.id]; if (t) CL.cetak(t); };
@@ -399,7 +500,7 @@
 
   function trxModal(t) {
     CL.trxCache[t.trx_id] = t;
-    const flow = t.tipe_order === 'Kiloan Antar-Jemput' ? ['Diterima', 'Dicuci', 'Dikeringkan', 'Disetrika', 'Siap', 'Diantar', 'Selesai'] : ['Diterima', 'Dicuci', 'Dikeringkan', 'Disetrika', 'Siap', 'Selesai'];
+    const flow = CL.alurNota(t);
     const idx = flow.indexOf(t.status_order), next = flow[idx + 1];
     const wa = t.pelanggan_hp ? CL.waLink(t.pelanggan_hp, CL.waStruk(t)) : '', waSiap = t.pelanggan_hp ? CL.waLink(t.pelanggan_hp, CL.waSiap(t)) : '';
     const body = html`
@@ -419,13 +520,72 @@
       ${!t.batal && t.sisa > 0 ? html`<form data-form="trxBayar" class="card flat mt" data-id="${t.trx_id}"><b>Catat pembayaran</b>
         <div class="grid2 mt">${field('Jumlah (Rp)', html`<input type="number" name="jumlah" inputmode="numeric" min="1" max="${t.sisa}" value="${t.sisa}" required>`)}${field('Metode', html`<select name="metode">${opts(['Tunai', 'QRIS', 'Transfer'])}</select>`)}</div>
         <button class="btn btn-primary btn-block" type="submit">Simpan pembayaran</button></form>` : ''}
+      ${t.status_order !== 'Selesai' && !t.batal ? html`<div class="row wrap mt"><button class="btn btn-sm btn-ghost grow" data-act="pilihMesin" data-id="${t.trx_id}">${icon('box')} Jalankan di mesin</button><button class="btn btn-sm btn-ghost" data-act="go-mesin">Lihat mesin</button></div>` : ''}
+      <div class="mt" id="fotoBox">${skel(1)}</div>
+      <div class="muted small mt">Diterima oleh <b>${t.kasir}</b>${t.kasir_serah ? ' · diserahkan oleh <b>' + CL.esc(t.kasir_serah) + '</b>' + (t.waktu_serah ? ' (' + CL.esc(CL.tgl(t.waktu_serah)) + ')' : '') : ''}</div>
       ${!t.batal && next ? html`<div class="mt">${next === 'Selesai' && t.sisa > 0 ? html`<button class="btn btn-block" disabled>Lunasi dulu sebelum menandai Selesai</button>` : html`<button class="btn btn-blue btn-lg btn-block" data-act="trxStatus" data-id="${t.trx_id}" data-v="${next}">Lanjut: ${next} ${icon('chev')}</button>`}</div>` : ''}
       <div class="row wrap mt"><button class="btn btn-ghost grow" data-act="cetak" data-id="${t.trx_id}">${icon('print')} Cetak</button>
+        <button class="btn btn-ghost grow" data-act="cetakLabel" data-id="${t.trx_id}">${icon('tag')} Label</button>
         ${wa ? html`<a class="btn btn-wa grow" href="${wa}" target="_blank" rel="noopener">${icon('wa')} Struk WA</a>` : ''}
         ${waSiap && ['Siap', 'Diantar'].indexOf(t.status_order) >= 0 ? html`<a class="btn btn-wa grow" href="${waSiap}" target="_blank" rel="noopener">${icon('wa')} Kabari: cucian siap</a>` : ''}
         ${!t.batal && (isOwner() || (isSpv() && t.status_order !== 'Selesai')) ? html`<button class="btn btn-danger grow" data-act="trxBatal" data-id="${t.trx_id}" data-selesai="${t.status_order === 'Selesai' ? '1' : ''}">Batalkan</button>` : ''}</div>`;
     const m = CL.modalBody(); if (m) mount(m, body); else modal('Detail order', body, { wide: true, noFocus: true });
+    fotoLoad(t);
   }
+
+  // ---------- foto kondisi barang ----------
+  async function fotoLoad(t) {
+    const box = $('#fotoBox'); if (!box) return;
+    const r = await api('listFoto', { trx_id: t.trx_id });
+    if (!$('#fotoBox')) return;
+    const list = r.success ? r.data : [];
+    mount($('#fotoBox'), html`<div class="row between"><b>Foto kondisi barang${list.length ? ' (' + list.length + ')' : ''}</b>
+        ${!t.batal ? html`<label class="btn btn-sm btn-ghost" style="cursor:pointer">${icon('camera')} Tambah
+          <input type="file" accept="image/*" capture="environment" hidden data-foto="${t.trx_id}"></label>` : ''}</div>
+      ${list.length ? html`<div class="foto-strip mt">${list.map((f) => html`<figure><a href="${f.url}" target="_blank" rel="noopener"><img src="${f.url}" alt="Foto ${f.nomor_nota}" loading="lazy"></a>
+        <figcaption>${f.catatan || 'Tanpa catatan'}<br>${f.username}${isSpv() || isOwner() ? html` · <a href="#" data-act="fotoHapus" data-id="${f.foto_id}" data-trx="${t.trx_id}">hapus</a>` : ''}</figcaption></figure>`)}</div>`
+        : html`<div class="muted small">Belum ada foto. Foto berguna sebagai bukti kondisi awal (noda, sobek, warna luntur) bila nanti ada komplain.</div>`}`);
+  }
+  // Kompres di HP dulu supaya hemat kuota & cepat terkirim.
+  function kecilkanFoto(file, maksSisi) {
+    return new Promise(function (res, rej) {
+      const fr = new FileReader();
+      fr.onerror = () => rej(new Error('Gagal membaca foto.'));
+      fr.onload = function () {
+        const img = new Image();
+        img.onerror = () => rej(new Error('Berkas ini bukan gambar.'));
+        img.onload = function () {
+          const sk = Math.min(1, maksSisi / Math.max(img.width, img.height));
+          const cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * sk); cv.height = Math.round(img.height * sk);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          res(cv.toDataURL('image/jpeg', 0.72));
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  document.addEventListener('change', async function (e) {
+    const inp = e.target.closest ? e.target.closest('input[data-foto]') : null;
+    if (!inp || !inp.files || !inp.files[0]) return;
+    const trxId = inp.dataset.foto, file = inp.files[0];
+    inp.value = '';
+    const t = CL.trxCache[trxId]; if (!t) return;
+    CL.toast('Menyiapkan foto…', 'info');
+    let data;
+    try { data = await kecilkanFoto(file, 1280); } catch (err) { return CL.toast(err.message, 'error'); }
+    const catatan = window.prompt('Catatan kondisi (boleh dikosongkan):', '') || '';
+    const r = await api('uploadFoto', { trx_id: trxId, foto: data, catatan: catatan }, { write: true });
+    CL.toast(r.message, r.success ? 'success' : 'error');
+    if (r.success) fotoLoad(t);
+  });
+  CL.acts.fotoHapus = async (el) => {
+    if (!confirm('Hapus foto ini?')) return;
+    const r = await api('hapusFoto', { foto_id: el.dataset.id }, { write: true });
+    CL.toast(r.message, r.success ? 'success' : 'error');
+    const t = CL.trxCache[el.dataset.trx]; if (r.success && t) fotoLoad(t);
+  };
   CL.acts.trxStatus = async (btn) => {
     await withBusy(btn, async () => { const r = await api('updateStatus', { trx_id: btn.dataset.id, status: btn.dataset.v }, { write: true }); if (CL.ok(r)) { toast(r.message); trxModal(r.data); } });
   };
@@ -468,7 +628,7 @@
       return mount(el, html`<div class="notice blue mb small">Pelanggan yang sudah ${CL.cfg('HARI_TIDUR', 30)} hari atau lebih tidak cuci. Kirim ajakan lewat WhatsApp, lalu tandai sudah dihubungi supaya tidak muncul lagi selama ${CL.cfg('HARI_JEDA_HUBUNGI', 14)} hari.</div>
         ${td.length ? html`<div class="list">${td.map((p) => html`<div class="card"><div class="row between"><div><b>${p.nama}</b><div class="muted small">${p.hp} · ${p.total_transaksi}× cuci · belanja ${rp(p.total_belanja)}</div></div><span class="badge ${p.level === 'merah' ? 'danger' : 'warn'}">${p.hari} hari</span></div>
           <div class="muted small mt">Terakhir cuci: ${tglD(p.trx_terakhir)}</div>
-          <div class="row wrap mt"><a class="btn btn-wa btn-sm grow" href="${CL.waLink(p.hp, CL.waTidur(p))}" target="_blank" rel="noopener">${icon('wa')} Ajak kembali</a><button class="btn btn-sm btn-ghost grow" data-act="tidurDone" data-id="${p.pelanggan_id}">${icon('check')} Sudah dihubungi</button></div></div>`)}</div>` : html`<div class="card empty"><b>Tidak ada yang perlu dihubungi</b>Semua pelanggan masih aktif. 🎉</div>`}`);
+          <div class="row wrap mt"><a class="btn btn-wa btn-sm grow" href="${CL.waLink(p.hp, CL.waTidur(p))}" target="_blank" rel="noopener">${icon('wa')} Ajak kembali</a><button class="btn btn-sm btn-primary grow" data-act="kuponKembali" data-id="${p.pelanggan_id}">🎟️ Buat kupon</button><button class="btn btn-sm btn-ghost grow" data-act="tidurDone" data-id="${p.pelanggan_id}">${icon('check')} Sudah dihubungi</button></div></div>`)}</div>` : html`<div class="card empty"><b>Tidak ada yang perlu dihubungi</b>Semua pelanggan masih aktif. 🎉</div>`}`);
     }
     const q = S.pel.q; const rows = S.pelData.all;
     mount(el, html`<input type="search" data-bind="pel.q" value="${q}" placeholder="Cari nama atau HP…" class="mb" autocomplete="off">
@@ -476,6 +636,16 @@
         <div class="muted small">${p.hp || 'tanpa HP'}${p.trx_terakhir ? ' · terakhir ' + tglD(p.trx_terakhir) : ''}</div>${p.opt_out === true ? html`<div class="l2"><span class="badge gray">Tidak diingatkan</span></div>` : ''}</button>`)}</div>` : html`<div class="card empty"><b>Belum ada pelanggan</b>Pelanggan baru otomatis tersimpan saat membuat transaksi.</div>`}`);
   }
   CL.acts.pelTab = (el) => { S.pel.tab = el.dataset.v; $$('#pelBody .seg button').forEach((b) => b.classList.toggle('on', b === el)); pelList(); };
+  CL.acts.kuponKembali = async (btn) => {
+    await withBusy(btn, async () => {
+      const r = await api('buatKuponKembali', { pelanggan_id: btn.dataset.id }, { write: true });
+      if (!CL.ok(r)) return;
+      const d = r.data;
+      modal('Kupon ' + d.kupon.kode, html`<p>Kupon potongan <b>${rp(d.kupon.nilai)}</b> khusus untuk pelanggan ini, berlaku sampai <b>${CL.tglD(d.kupon.sampai)}</b> dan hanya bisa dipakai sekali.</p>
+        <div class="cmd-box"><p style="white-space:pre-wrap">${d.pesan}</p></div>
+        <div class="row wrap mt">${d.hp ? html`<a class="btn btn-wa grow" target="_blank" rel="noopener" href="${CL.waLink(d.hp, d.pesan)}">${icon('wa')} Kirim WhatsApp</a>` : ''}<button class="btn btn-ghost" data-act="kuponSalin" data-k="${d.kupon.kode}">Salin kode</button></div>`);
+    });
+  };
   CL.acts.tidurDone = async (btn) => { await withBusy(btn, async () => { const r = await api('tandaiDihubungi', { pelanggan_id: btn.dataset.id }, { write: true }); if (CL.ok(r)) { toast(r.message); pelLoad(); } }); };
   CL.acts.pelForm = (el) => {
     const p = el.dataset.id ? S.pelData.all.find((x) => x.pelanggan_id === el.dataset.id) : null;
@@ -672,7 +842,7 @@
   // MENU LAINNYA (untuk HP)
   // ==========================================================================
   P.more = function () {
-    const items = [['shift', 'clock', 'Shift & kas'], ['piutang', 'wallet', 'Piutang'], ['layanan', 'tag', 'Layanan & harga'], ['stok', 'box', 'Stok'], ['keuangan', 'wallet', 'Pembelian & biaya'], ['laporan', 'chart', 'Laporan & BEP'], ['aset', 'box', 'Aset'], ['notifikasi', 'wa', 'Notifikasi WhatsApp'], ['impor', 'upload', 'Impor data lama'], ['karyawan', 'truck', 'Karyawan'], ['pengguna', 'shield', 'Pengguna'], ['pengaturan', 'cog', 'Pengaturan']].filter((x) => CL.canSee(x[0]));
+    const items = [['shift', 'clock', 'Shift & kas'], ['piutang', 'wallet', 'Piutang'], ['mesin', 'box', 'Mesin'], ['target', 'chart', 'Target'], ['absensi', 'clock', 'Absensi'], ['promo', 'tag', 'Promo & kontrak'], ['layanan', 'tag', 'Layanan & harga'], ['stok', 'box', 'Stok'], ['keuangan', 'wallet', 'Pembelian & biaya'], ['laporan', 'chart', 'Laporan'], ['aset', 'box', 'Aset'], ['notifikasi', 'wa', 'Notifikasi WhatsApp'], ['impor', 'upload', 'Impor data lama'], ['karyawan', 'truck', 'Karyawan'], ['pengguna', 'shield', 'Pengguna'], ['pengaturan', 'cog', 'Pengaturan']].filter((x) => CL.canSee(x[0]));
     mount(view(), html`<div class="page-head"><h1>Menu</h1></div><div class="list">${items.map((x) => html`<button class="item-card" data-act="nav" data-v="${x[0]}"><div class="l1"><span class="row">${icon(x[1])} ${x[2]}</span>${icon('chev')}</div></button>`)}
       <button class="item-card" data-act="printerForm"><div class="l1"><span class="row">${icon('print')} Atur printer</span>${icon('chev')}</div></button>
       <button class="item-card" data-act="pinForm"><div class="l1"><span class="row">${icon('shield')} Ganti PIN</span>${icon('chev')}</div></button>
@@ -690,6 +860,7 @@
     if (root === 'pos') {
       setPath(S, b, v);
       if (b === 'pos.q') return searchPel();
+      if (b === 'pos.tanpaSetrika') { S.pos.tanpaSetrika = el.checked; return; }
       if (b === 'pos.kurir' || b === 'pos.jadwal' || b.startsWith('pos.np.') || b === 'pos.alamat' || b === 'pos.catatan') return;
       if (b === 'pos.jarak' || b === 'pos.ongkirManual' || b === 'pos.diskon' || b.startsWith('pos.items.') || b === 'pos.custom' || b === 'pos.diterima') return posRefresh();
     } else if (root === 'ord') { S.ord.q = v; reloadOrders(); }

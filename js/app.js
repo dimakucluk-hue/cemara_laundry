@@ -22,15 +22,22 @@
     { id: 'pelanggan', label: 'Pelanggan', icon: 'users', roles: ALL, grp: 'main' },
     { id: 'shift', label: 'Shift & Kas', icon: 'clock', roles: ALL, grp: 'main' },
     { id: 'piutang', label: 'Piutang', icon: 'wallet', roles: ALL, grp: 'main' },
+    { id: 'promo', label: 'Promo & Kontrak', icon: 'tag', roles: SPV, grp: 'kelola' },
     { id: 'layanan', label: 'Layanan & Harga', icon: 'tag', roles: SPV, grp: 'kelola' },
     { id: 'stok', label: 'Stok', icon: 'box', roles: SPV, grp: 'kelola' },
     { id: 'keuangan', label: 'Pembelian & Biaya', icon: 'wallet', roles: SPV, grp: 'kelola' },
-    { id: 'laporan', label: 'Laporan & BEP', icon: 'chart', roles: OWN, grp: 'kelola' },
+    { id: 'mesin', label: 'Mesin', icon: 'box', roles: ALL, grp: 'main' },
+    { id: 'target', label: 'Target', icon: 'chart', roles: ALL, grp: 'main' },
+    { id: 'absensi', label: 'Absensi', icon: 'clock', roles: ALL, grp: 'kelola' },
+    { id: 'laporan', label: 'Laporan', icon: 'chart', roles: OWN, grp: 'kelola' },
     { id: 'aset', label: 'Aset', icon: 'box', roles: OWN, grp: 'kelola' },
     { id: 'notifikasi', label: 'Notifikasi WA', icon: 'wa', roles: OWN, grp: 'kelola' },
     { id: 'impor', label: 'Impor data lama', icon: 'upload', roles: OWN, grp: 'kelola' },
     { id: 'karyawan', label: 'Karyawan', icon: 'truck', roles: SPV, grp: 'kelola' },
     { id: 'pengguna', label: 'Pengguna', icon: 'shield', roles: OWN, grp: 'kelola' },
+    { id: 'penilaian', label: 'Penilaian pelanggan', icon: 'star', roles: SPV, grp: 'kelola' },
+    { id: 'cadangan', label: 'Cadangan data', icon: 'save', roles: OWN, grp: 'kelola' },
+    { id: 'panduan', label: 'Panduan kasir', icon: 'help', roles: ALL, grp: 'kelola' },
     { id: 'pengaturan', label: 'Pengaturan', icon: 'cog', roles: OWN, grp: 'kelola' }
   ];
   CL.canSee = (id) => id === 'more' || NAV.some((n) => n.id === id && n.roles.indexOf(S.boot.user.role) >= 0);
@@ -49,7 +56,7 @@
     mount($('#topbar'), html`<img class="logo-sm" src="img/icon.png" alt=""><h2>${title}</h2><span class="sp"></span>
       ${sh ? html`<button class="shift-pill open" data-act="nav" data-v="shift"><span class="dot"></span>Shift ${sh.shift.shift_nama}</button>` : u.role === 'kasir' ? html`<button class="shift-pill closed" data-act="nav" data-v="shift"><span class="dot"></span>Shift belum dibuka</button>` : ''}
       <button class="user-btn" data-act="userMenu" aria-haspopup="true"><span class="avatar">${CL.initials(u.nama)}</span><span class="small">${u.nama.split(' ')[0]}</span></button>`);
-    const moreOn = ['more', 'shift', 'piutang', 'layanan', 'stok', 'keuangan', 'laporan', 'aset', 'notifikasi', 'impor', 'karyawan', 'pengguna', 'pengaturan'].indexOf(cur) >= 0;
+    const moreOn = ['more', 'shift', 'piutang', 'mesin', 'target', 'absensi', 'promo', 'layanan', 'stok', 'keuangan', 'laporan', 'aset', 'notifikasi', 'impor', 'karyawan', 'pengguna', 'pengaturan'].indexOf(cur) >= 0;
     const b = (id, ic, lb, on, cls) => html`<button data-act="nav" data-v="${id}" class="${on ? 'on' : ''} ${cls || ''}" aria-label="${lb}">${cls ? html`<span class="pill">${icon(ic)}</span>` : icon(ic)}<span>${lb}</span></button>`;
     mount($('#bottomNav'), html`${b('dashboard', 'home', 'Beranda', cur === 'dashboard')}${b('order', 'list', 'Order', cur === 'order')}${b('kasir', 'cart', 'Kasir', cur === 'kasir', 'main-act')}${b('pelanggan', 'users', 'Pelanggan', cur === 'pelanggan')}${b('more', 'more', 'Menu', moreOn)}`);
   }

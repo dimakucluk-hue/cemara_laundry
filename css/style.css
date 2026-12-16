@@ -221,7 +221,22 @@ tr.off td{opacity:.5}
 .receipt{font-family:'Courier New',ui-monospace,monospace;color:#000;font-size:12px;line-height:1.35;background:#fff;width:100%}
 .receipt .c{text-align:center} .receipt .b{font-weight:700} .receipt hr{border:0;border-top:1px dashed #000;margin:6px 0}
 .receipt .r{display:flex;justify-content:space-between;gap:6px} .receipt .big{font-size:14px;font-weight:700}
-.receipt .nm{word-break:break-word}
+.receipt .nm{word-break:break-word} .receipt .big2{font-size:22px;font-weight:800;letter-spacing:1px}
+.label-blok{page-break-after:always;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:10px}
+.label-blok:last-child{border:0}
+.foto-strip{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.foto-strip figure{margin:0;flex:0 0 96px}
+.foto-strip img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;background:var(--g1)}
+.foto-strip figcaption{font-size:.72rem;color:var(--muted);margin-top:3px;line-height:1.25}
+.stars-view{color:#F59E0B;letter-spacing:1px}
+details.acc{border-bottom:1px solid var(--line);padding:8px 0}
+details.acc:last-child{border:0}
+details.acc>summary{cursor:pointer;list-style:none;padding:4px 0;font-weight:600}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary::before{content:'+';display:inline-block;width:18px;font-weight:800;color:var(--g8)}
+details.acc[open]>summary::before{content:'\2212'}
+details.acc ol,details.acc ul{padding-left:22px;margin:6px 0}
+details.acc li{margin:4px 0}
 .receipt-prev{background:#fff;border:1.5px dashed var(--line);border-radius:12px;padding:12px;max-width:300px;margin:0 auto}
 #printArea{display:none}
 @media print{
@@ -282,3 +297,6 @@ tr.off td{opacity:.5}
 input[type=month],input[type=date]{padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;color:var(--ink)}
 #offlineBar{padding-top:max(6px,env(safe-area-inset-top))}
 @media print{#sidebar,#topbar,#bottomNav,.page-head .row,.toasts{display:none!important}.main{margin:0!important}}
+.cmd-box{background:var(--surface-2,#EFF6F1);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:.9rem;margin-top:8px}
+.cmd-box p{margin:0}
+.tarif-row{align-items:end}

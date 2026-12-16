@@ -27,6 +27,7 @@
   CL.num = (n, d = 1) => (Number(n) || 0).toLocaleString('id-ID', { maximumFractionDigits: d });
   const fmtDT = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   const fmtD = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric' });
+  CL.jamMenit = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(d).replace(/\./g, ':') : '-'; };
   CL.tgl = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? fmtDT.format(d).replace(/\./g, ':').replace(',', '') : '-'; };
   CL.tglD = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? fmtD.format(d) : '-'; };
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -37,6 +38,20 @@
   CL.uid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).slice(0, 40);
   CL.cfg = (k, d) => { const v = CL.S.boot && CL.S.boot.config ? CL.S.boot.config[k] : undefined; return v === undefined || v === '' ? d : v; };
   // Tarif ongkir bertingkat: [{sd:2,tarif:0},{sd:5,tarif:10000},{sd:null,tarif:15000}]
+  // Urutan status satu nota: ikut kolom alur bila ada, kalau tidak ikut pengaturan per jenis order.
+  CL.ALUR_BAWAAN = {
+    'Self Service': ['Diterima', 'Selesai'],
+    'Kiloan Di Tempat': ['Diterima', 'Dicuci', 'Dikeringkan', 'Disetrika', 'Siap', 'Selesai'],
+    'Kiloan Antar-Jemput': ['Diterima', 'Dicuci', 'Dikeringkan', 'Disetrika', 'Siap', 'Diantar', 'Selesai']
+  };
+  CL.alurTipe = (tipe) => {
+    try { const m = JSON.parse(CL.cfg('ALUR_STATUS', '{}')); if (Array.isArray(m[tipe]) && m[tipe].length >= 2) return m[tipe]; } catch (e) { /* bawaan */ }
+    return CL.ALUR_BAWAAN[tipe] || CL.ALUR_BAWAAN['Kiloan Di Tempat'];
+  };
+  CL.alurNota = (t) => {
+    const a = String(t.alur || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return a.length >= 2 ? a : CL.alurTipe(t.tipe_order);
+  };
   CL.tarifOngkir = () => {
     try {
       const a = JSON.parse(CL.cfg('ONGKIR_TARIF', ''));
@@ -64,6 +79,10 @@
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/><path d="M17 4.5a3.5 3.5 0 010 7M22 21c0-3-1.5-5-4-6"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     tag: '<path d="M20 13l-7 7-9-9V4h7z"/><circle cx="8" cy="8" r="1.4"/>',
+    camera: '<path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.5"/>',
+    star: '<path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/>',
+    save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 21v-7h8v7"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 114 2c-.9.7-1.5 1.2-1.5 2.3"/><circle cx="12" cy="17" r="1"/>',
     truck: '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
     shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h0a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v0a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
