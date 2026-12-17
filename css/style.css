@@ -82,6 +82,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--g7)}
 @keyframes sk{to{background-position:-100% 0}}
 .notice{padding:12px 14px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:700}
 .notice.blue{background:var(--b1);color:var(--b7)} .notice.danger{background:var(--danger-bg);color:var(--danger)}
+.notice.ok{background:var(--g1);color:var(--g9)}
 
 /* ---------- login ---------- */
 .login{min-height:100vh;display:grid;place-items:center;padding:20px;position:relative;overflow:hidden;
@@ -229,6 +230,23 @@ tr.off td{opacity:.5}
 .foto-strip img{width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;background:var(--g1)}
 .foto-strip figcaption{font-size:.72rem;color:var(--muted);margin-top:3px;line-height:1.25}
 .stars-view{color:#F59E0B;letter-spacing:1px}
+.ok-text{color:var(--g8)}
+.timbang-box{background:var(--b1);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.timbang-box .field{margin-bottom:6px}
+.timbang-box input{background:#fff}
+/* kisi pilih mesin (kasir & detail order) */
+.msn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.msn-chip{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border:1.5px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;min-height:74px;text-align:center;transition:transform .12s,box-shadow .12s}
+.msn-chip .k{font-weight:800;font-size:1.15rem;color:var(--g9);line-height:1.1}
+.msn-chip .s{font-size:.72rem;color:var(--muted);line-height:1.2}
+.msn-chip .c{font-size:.66rem;color:var(--muted);opacity:.85}
+.msn-chip:not(:disabled):hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(15,60,30,.12)}
+.msn-chip.on{border-color:var(--g8);background:var(--g1);box-shadow:0 0 0 3px rgba(15,122,58,.15)}
+.msn-chip.on .s{color:var(--g8);font-weight:700}
+.msn-chip.busy{background:#FEF3C7;border-color:#FCD34D;cursor:not-allowed}
+.msn-chip.busy .k{color:#92400E}
+.msn-chip.off{background:var(--bg);opacity:.55;cursor:not-allowed}
+.msn-chip:disabled{cursor:not-allowed}
 details.acc{border-bottom:1px solid var(--line);padding:8px 0}
 details.acc:last-child{border:0}
 details.acc>summary{cursor:pointer;list-style:none;padding:4px 0;font-weight:600}

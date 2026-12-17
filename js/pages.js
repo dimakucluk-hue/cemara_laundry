@@ -183,7 +183,7 @@
   // ==========================================================================
   // KASIR / POS
   // ==========================================================================
-  const posNew = (tipe) => ({ tipe: tipe || 'Kiloan Di Tempat', pel: null, baru: false, np: { nama: '', hp: '', alamat: '' }, q: '', hasil: [], items: [], jarak: '', alamat: '', kurir: '', jadwal: '', ongkirManual: '', diskon: '', catatan: '', tanpaSetrika: false, metode: 'Tunai', mode: 'lunas', promo: null, kupon: '', kuponInfo: null, hadiahId: '', hadiahNama: '', custom: '', diterima: '', rid: null });
+  const posNew = (tipe) => ({ tipe: tipe || 'Kiloan Di Tempat', pel: null, baru: false, np: { nama: '', hp: '', alamat: '' }, q: '', hasil: [], items: [], jarak: '', alamat: '', kurir: '', jadwal: '', ongkirManual: '', diskon: '', catatan: '', tanpaSetrika: false, mesin: [], berat: '', metode: 'Tunai', mode: 'lunas', promo: null, kupon: '', kuponInfo: null, hadiahId: '', hadiahNama: '', custom: '', diterima: '', rid: null });
   const layananById = (id) => S.boot.layanan.find((l) => l.layanan_id === id);
 
   function posCalc() {
@@ -208,6 +208,7 @@
     }
     const diskon = Math.min(sub, Math.max(0, Math.round(Number(p.diskon) || 0)));
     const total = sub + ongkir - diskon;
+    if (p.tipe === 'Self Service') { const b = parseFloat(p.berat); if (b > 0) berat = Math.round(b * 10) / 10; }
     const selfWajib = p.tipe === 'Self Service' && !lines.some((x) => x.l.butuh_proses === true);
     const mode = selfWajib ? 'lunas' : p.mode;
     let bayar = 0;
@@ -227,6 +228,7 @@
           <div class="card" id="posPel"></div>
           <div class="card" id="posPromo"></div>
           <div class="card" id="posCat"></div>
+          <div class="card" id="posMesin"></div>
           <div class="card" id="posAJ" hidden></div>
         </div>
         <div class="pos-side stack">
@@ -237,7 +239,119 @@
       <div class="sticky-pay" id="posBar"></div>`);
     posAll();
   };
-  function posAll() { posShiftWarn(); posTipe(); posPelRender(); posPromoRender(); posCat(); posAJ(); posCart(); posPay(); posRefresh(); }
+  function posAll() { posShiftWarn(); posTipe(); posPelRender(); posPromoRender(); posCat(); posMesinRender(); posAJ(); posCart(); posPay(); posRefresh(); muatMesin(); }
+
+  // ==========================================================================
+  // PILIH MESIN LANGSUNG DI LAYAR KASIR
+  // Alur nyata: cucian ditimbang -> berat dicatat -> kalau lebih dari kapasitas
+  // satu mesin, kasir memilih dua mesin -> setelah selesai dipindah ke pengering.
+  // ==========================================================================
+  const JENIS_LBL = { Cuci: 'Mesin cuci', Kering: 'Pengering', Setrika: 'Setrika', Lainnya: 'Lainnya' };
+  const mesinList = (jenis) => (S.mesinAll || []).filter((m) => m.jenis === jenis);
+  const mesinBebas = (jenis) => mesinList(jenis).filter((m) => m.aktif === true && !m.sedang_dipakai);
+  const kapasitas = (jenis) => { const l = mesinList(jenis); return l.length ? Math.max.apply(null, l.map((m) => Number(m.kapasitas_kg) || 0).concat([1])) : (jenis === 'Kering' ? 10 : 8); };
+  const butuhMesin = (berat, jenis) => Math.max(1, Math.ceil((Number(berat) || 0) / Math.max(1, kapasitas(jenis))));
+  // Self service dijual per mesin, jatahnya dihitung dari timbangan:
+  // sampai 8 kg = 1 mesin, lebih dari itu bertambah satu tiap kelipatan.
+  const kapSelf = () => Math.max(1, Number(CL.cfg('JATAH_KG_PER_MESIN', 8)) || 8);
+  const jatahSelf = (berat) => Math.max(1, Math.ceil((Number(berat) || 0) / kapSelf()));
+  // Aturannya sama untuk semua jenis order: sampai 8 kg satu mesin, lebih dari
+  // itu bertambah satu mesin tiap kelipatan.
+  const perluMesin = () => { const c = posCalc(); return c.berat > 0 ? jatahSelf(c.berat) : 0; };
+
+  async function muatMesin(paksa) {
+    if (S.mesinLoading) return;
+    if (!paksa && S.mesinAt && Date.now() - S.mesinAt < 20000) return;
+    S.mesinLoading = true;
+    const r = await api('listMesin', {});
+    S.mesinLoading = false;
+    S.mesinErr = r.success ? '' : (r.message || 'Daftar mesin gagal dimuat.');
+    if (r.success) { S.mesinAll = r.data.items; S.mesinAt = Date.now(); }
+    if (S.route === 'kasir') posMesinRender();
+  }
+  // Segarkan berkala hanya selama layar kasir terbuka dan tab sedang dilihat,
+  // supaya status mesin tidak basi tanpa memboroskan kuota eksekusi.
+  setInterval(() => { if (S.route === 'kasir' && document.visibilityState === 'visible' && document.getElementById('posMesin')) muatMesin(true); }, 60000);
+
+  function mesinChip(m, dipilih, act) {
+    const dipakai = !!m.sedang_dipakai, mati = m.aktif !== true;
+    const kelas = 'msn-chip' + (dipilih ? ' on' : '') + (dipakai ? ' busy' : '') + (mati ? ' off' : '');
+    const info = mati ? 'Nonaktif' : dipakai ? (m.nota || 'dipakai') + ' · ' + num(m.menit_jalan) + ' mnt' : 'Kosong';
+    return html`<button type="button" class="${kelas}" ${act && !dipakai && !mati ? raw('data-act="' + act + '" data-id="' + CL.esc(m.mesin_id) + '"') : 'disabled'}
+      title="${(m.nama || m.kode) + (m.kapasitas_kg ? ' · maks ' + m.kapasitas_kg + ' kg' : '')}">
+      <span class="k">${m.kode}</span><span class="s">${info}</span>${m.kapasitas_kg ? html`<span class="c">maks ${num(m.kapasitas_kg)} kg</span>` : ''}</button>`;
+  }
+  function posMesinRender() {
+    const el = $('#posMesin'); if (!el) return;
+    const p = S.pos;
+    if (!S.mesinAll) {
+      return mount(el, html`<div class="card-head"><h3>Mesin cuci & pengering</h3>
+          <button class="btn btn-sm btn-ghost" data-act="posMesinSegar">Muat ulang</button></div>
+        ${S.mesinErr ? html`<div class="notice small">Daftar mesin belum bisa dimuat: ${S.mesinErr}<div class="muted small mt">Kalau tulisannya "aksi tidak dikenal", berarti Apps Script-nya belum di-<i>deploy</i> versi baru.</div></div>` : skel(1)}`);
+    }
+    const cuci = mesinList('Cuci'), kering = mesinList('Kering');
+    if (!cuci.length && !kering.length) {
+      return mount(el, html`<div class="card-head"><h3>Mesin cuci & pengering</h3>
+          <button class="btn btn-sm btn-ghost" data-act="posMesinSegar">Muat ulang</button></div>
+        <div class="notice small">Belum ada mesin terdaftar. Buka menu <b>Mesin</b> lalu tambahkan W1–W4 dan D1–D4, atau jalankan <code>setupAppEnvironment</code> sekali di Apps Script.</div>`);
+    }
+    const self = p.tipe === 'Self Service';
+    const berat = posCalc().berat, perlu = perluMesin(), bebas = mesinBebas('Cuci').length;
+    const bisa = mesinBebas('Cuci').concat(self ? mesinBebas('Kering') : []);
+    p.mesin = p.mesin.filter((id) => bisa.some((m) => m.mesin_id === id));
+    const dipilihCuci = p.mesin.filter((id) => (S.mesinAll.find((m) => m.mesin_id === id) || {}).jenis === 'Cuci').length;
+    mount(el, html`<div class="card-head"><h3>Mesin cuci & pengering</h3>
+        <button class="btn btn-sm btn-ghost" data-act="posMesinSegar">Segarkan</button></div>
+      ${berat > 0 ? html`<div class="notice ${dipilihCuci >= perlu ? 'blue' : ''} mb small">Timbangan <b>${num(berat)} kg</b>, jatah ${num(kapSelf())} kg per mesin →
+        butuh <b>${perlu} mesin cuci</b>. Dipilih ${dipilihCuci} mesin cuci${self && p.mesin.length > dipilihCuci ? ' + ' + (p.mesin.length - dipilihCuci) + ' pengering' : ''}.${bebas < perlu ? ' Mesin kosong hanya ' + bebas + ' — tunggu atau bagi jadi dua nota.' : ''}</div>`
+        : html`<div class="muted small mb">${self ? 'Timbang cucian pelanggan dan isi kolom Timbangan di keranjang — jatah mesinnya dihitung sendiri.' : 'Timbang dulu dan isi jumlah kg di keranjang, nanti jumlah mesin yang dibutuhkan dihitung sendiri.'}</div>`}
+      <div class="muted small" style="font-weight:800;margin:4px 0">Mesin cuci — ketuk untuk memilih</div>
+      <div class="msn-grid">${cuci.map((m) => mesinChip(m, p.mesin.indexOf(m.mesin_id) >= 0, 'posMesinPilih'))}</div>
+      ${p.mesin.length ? html`<div class="notice ok small mt">Akan dijalankan saat transaksi disimpan: <b>${p.mesin.map((id) => (S.mesinAll.find((m) => m.mesin_id === id) || {}).kode).join(' + ')}</b>
+        <button class="btn btn-sm btn-ghost" data-act="posMesinKosong">Batal pilih</button></div>` : ''}
+      <div class="muted small" style="font-weight:800;margin:10px 0 4px">Pengering — ${self ? 'ketuk kalau pelanggan sekalian mengeringkan' : 'dipilih nanti setelah cucian selesai dicuci'}</div>
+      <div class="msn-grid">${kering.map((m) => mesinChip(m, p.mesin.indexOf(m.mesin_id) >= 0, self ? 'posMesinPilih' : ''))}</div>
+      <div class="muted small mt">${self ? 'Pengering yang dipilih langsung ikut jalan saat transaksi disimpan.' : 'Kalau semua pengering terpakai, cucian bisa menunggu — status nota tetap "Dicuci" sampai Anda memindahkannya.'}</div>`);
+  }
+  // Timbangan diubah -> jumlah "mesin" di keranjang ikut disesuaikan.
+  function selfSesuaikanMesin() {
+    const p = S.pos; if (p.tipe !== 'Self Service') return;
+    const berat = parseFloat(p.berat);
+    if (!(berat > 0)) return;
+    const jatah = jatahSelf(berat);
+    let diubah = false;
+    p.items.forEach((it) => {
+      const l = layananById(it.layanan_id);
+      if (l && l.satuan === 'mesin' && Number(it.qty) !== jatah) { it.qty = String(jatah); diubah = true; }
+    });
+    if (diubah) posLines();
+    if (p.mesin.length > jatah * 2) p.mesin = p.mesin.slice(0, jatah * 2);
+  }
+  function posJatahInfo() {
+    const el = $('#posJatah'); if (!el) return;
+    const p = S.pos, berat = parseFloat(p.berat), kap = kapSelf();
+    if (!(berat > 0)) return mount(el, html`Sampai ${num(kap)} kg dapat 1 mesin. Lebih dari itu, tiap kelipatan ${num(kap)} kg menambah 1 mesin.`);
+    const jatah = jatahSelf(berat);
+    mount(el, html`<b class="ok-text">${num(berat)} kg → jatah ${jatah} mesin</b> (${num(kap)} kg per mesin).
+      ${jatah > 1 ? html`Jumlah mesin di keranjang sudah disesuaikan menjadi ${jatah}.` : ''}
+      ${berat > kap * jatah - kap && jatah > 1 ? '' : ''}`);
+  }
+
+  CL.acts.posMesinSegar = async (btn) => { await withBusy(btn, async () => { await muatMesin(true); }); };
+  CL.acts.posMesinKosong = () => { S.pos.mesin = []; posMesinRender(); };
+  CL.acts.posMesinPilih = (el) => {
+    const p = S.pos, id = el.dataset.id, i = p.mesin.indexOf(id);
+    if (i >= 0) p.mesin.splice(i, 1);
+    else {
+      const jenis = (S.mesinAll.find((m) => m.mesin_id === id) || {}).jenis;
+      const berat = posCalc().berat, perlu = perluMesin();
+      const dipilihJenis = p.mesin.filter((x) => (S.mesinAll.find((m) => m.mesin_id === x) || {}).jenis === jenis).length;
+      if (berat > 0 && perlu > 0 && dipilihJenis >= perlu
+        && !confirm('Berat ' + num(berat) + ' kg sebenarnya cukup dengan ' + perlu + ' ' + (jenis === 'Kering' ? 'pengering' : 'mesin cuci') + '. Tetap tambah satu lagi?')) return;
+      p.mesin.push(id);
+    }
+    posMesinRender();
+  };
   function posShiftWarn() {
     const el = $('#posShiftWarn'); if (!el) return;
     mount(el, role() === 'kasir' && !S.boot.shift_aktif ? html`<div class="notice mb">⚠️ Shift belum dibuka — transaksi tidak bisa disimpan. <button class="btn btn-sm btn-primary" data-act="nav" data-v="shift">Buka shift sekarang</button></div>` : '');
@@ -294,6 +408,9 @@
     const p = S.pos;
     mount($('#posCart'), html`<div class="card-head"><h3>Keranjang</h3><span class="badge" id="posCount"></span></div>
       <div id="posLines"></div>
+      ${p.tipe === 'Self Service' ? html`<div class="timbang-box">
+        ${field('Timbangan cucian (kg)', html`<input type="number" inputmode="decimal" min="0" step="0.1" data-bind="pos.berat" value="${p.berat}" placeholder="mis. 12">`)}
+        <div id="posJatah" class="muted small"></div></div>` : ''}
       ${isSpv() ? field('Diskon (Rp) — Supervisor/Owner', html`<input type="number" inputmode="numeric" min="0" data-bind="pos.diskon" value="${p.diskon}" placeholder="0">`) : ''}
       ${CL.alurTipe(p.tipe).indexOf('Disetrika') >= 0 ? html`<label class="check"><input type="checkbox" data-bind="pos.tanpaSetrika" ${p.tanpaSetrika ? 'checked' : ''}> Tanpa setrika (lipat saja)</label>` : ''}
       ${field('Catatan (opsional)', html`<input type="text" data-bind="pos.catatan" value="${p.catatan}" placeholder="mis. noda di kemeja putih, pisahkan warna">`)}
@@ -345,6 +462,8 @@
     const bar = $('#posBar');
     if (bar) mount(bar, p.items.length ? html`<button class="btn btn-primary btn-lg btn-block" data-act="posScroll" style="box-shadow:var(--shadow-lg)">${p.items.length} item · ${rp(c.total)} — Lanjut bayar ↓</button>` : '');
     const sb = $('#posSubmit'); if (sb) sb.disabled = !p.items.length;
+    if ($('#posMesin') && S.mesinAll) posMesinRender();
+    posJatahInfo();
   }
 
   CL.acts.posReset = async () => { if (S.pos.items.length && !(await CL.confirm('Kosongkan transaksi ini?', 'Ya, kosongkan', true))) return; S.pos = posNew(S.pos.tipe); P.kasir(); };
@@ -428,6 +547,8 @@
     if (p.pel) pay.pelanggan_id = p.pel.pelanggan_id;
     if (p.kupon) pay.kupon_kode = p.kupon;
     if (p.tanpaSetrika) pay.tanpa_setrika = true;
+    if (p.mesin.length) pay.mesin_ids = p.mesin.slice();
+    if (p.tipe === 'Self Service' && parseFloat(p.berat) > 0) pay.berat_timbang = parseFloat(p.berat);
     if (p.hadiahId) pay.hadiah_id = p.hadiahId;
     if (p.metode === 'Deposit' && c.bayar > depositSaldo()) return toast('Saldo deposit tidak cukup. Kurangi jumlah bayar atau pilih metode lain.', 'error');
     else if (p.baru || p.np.nama || p.np.hp) pay.pelanggan = { nama: p.np.nama, hp: p.np.hp, alamat: p.np.alamat };
@@ -444,7 +565,7 @@
       const r = await api('saveTransaksi', pay, { write: true });
       if (!r.success) { if (!r.network) p.rid = null; CL.toast(r.message || 'Gagal menyimpan.', 'error'); return; }
       CL.trxCache[r.data.trx_id] = r.data;
-      S.pos = posNew(p.tipe); P.kasir(); CL.refreshShift && CL.refreshShift();
+      S.pos = posNew(p.tipe); P.kasir(); CL.refreshShift && CL.refreshShift(); muatMesin(true);
       trxDoneModal(r.data);
     });
   };
@@ -453,6 +574,8 @@
     const wa = t.pelanggan_hp ? CL.waLink(t.pelanggan_hp, CL.waStruk(t)) : '';
     modal('Transaksi tersimpan ✓', html`
       ${t.dibulatkan && t.dibulatkan.length ? html`<div class="notice mb small">Berat dibulatkan ke minimum: ${t.dibulatkan.join('; ')}</div>` : ''}
+      ${t.mesin_mulai && t.mesin_mulai.length ? html`<div class="notice ok mb small">🌀 Mesin <b>${t.mesin_mulai.join(' + ')}</b> mulai jalan untuk nota ini. Setelah selesai dicuci, buka notanya lalu tekan <b>Pindahkan ke pengering</b>.</div>` : ''}
+      ${t.mesin_gagal && t.mesin_gagal.length ? html`<div class="notice mb small">⚠️ ${t.mesin_gagal.join(' ')} Nota tetap tersimpan — pilih mesin lain dari detail order.</div>` : ''}
       <div class="receipt-prev">${CL.strukHtml(t)}</div>
       <div class="row wrap mt"><button class="btn btn-primary grow" data-act="cetak" data-id="${t.trx_id}">${icon('print')} Cetak struk</button>
         <button class="btn btn-ghost grow" data-act="cetakLabel" data-id="${t.trx_id}">${icon('tag')} Cetak label</button>
@@ -520,7 +643,7 @@
       ${!t.batal && t.sisa > 0 ? html`<form data-form="trxBayar" class="card flat mt" data-id="${t.trx_id}"><b>Catat pembayaran</b>
         <div class="grid2 mt">${field('Jumlah (Rp)', html`<input type="number" name="jumlah" inputmode="numeric" min="1" max="${t.sisa}" value="${t.sisa}" required>`)}${field('Metode', html`<select name="metode">${opts(['Tunai', 'QRIS', 'Transfer'])}</select>`)}</div>
         <button class="btn btn-primary btn-block" type="submit">Simpan pembayaran</button></form>` : ''}
-      ${t.status_order !== 'Selesai' && !t.batal ? html`<div class="row wrap mt"><button class="btn btn-sm btn-ghost grow" data-act="pilihMesin" data-id="${t.trx_id}">${icon('box')} Jalankan di mesin</button><button class="btn btn-sm btn-ghost" data-act="go-mesin">Lihat mesin</button></div>` : ''}
+      ${t.status_order !== 'Selesai' && !t.batal ? html`<div class="mt" id="mesinBox">${skel(1)}</div>` : ''}
       <div class="mt" id="fotoBox">${skel(1)}</div>
       <div class="muted small mt">Diterima oleh <b>${t.kasir}</b>${t.kasir_serah ? ' · diserahkan oleh <b>' + CL.esc(t.kasir_serah) + '</b>' + (t.waktu_serah ? ' (' + CL.esc(CL.tgl(t.waktu_serah)) + ')' : '') : ''}</div>
       ${!t.batal && next ? html`<div class="mt">${next === 'Selesai' && t.sisa > 0 ? html`<button class="btn btn-block" disabled>Lunasi dulu sebelum menandai Selesai</button>` : html`<button class="btn btn-blue btn-lg btn-block" data-act="trxStatus" data-id="${t.trx_id}" data-v="${next}">Lanjut: ${next} ${icon('chev')}</button>`}</div>` : ''}
@@ -530,8 +653,92 @@
         ${waSiap && ['Siap', 'Diantar'].indexOf(t.status_order) >= 0 ? html`<a class="btn btn-wa grow" href="${waSiap}" target="_blank" rel="noopener">${icon('wa')} Kabari: cucian siap</a>` : ''}
         ${!t.batal && (isOwner() || (isSpv() && t.status_order !== 'Selesai')) ? html`<button class="btn btn-danger grow" data-act="trxBatal" data-id="${t.trx_id}" data-selesai="${t.status_order === 'Selesai' ? '1' : ''}">Batalkan</button>` : ''}</div>`;
     const m = CL.modalBody(); if (m) mount(m, body); else modal('Detail order', body, { wide: true, noFocus: true });
-    fotoLoad(t);
+    fotoLoad(t); mesinNotaRender(t);
   }
+
+  // ---------- status mesin untuk satu nota (di detail order) ----------
+  async function mesinNotaRender(t) {
+    const box = $('#mesinBox'); if (!box) return;
+    await muatMesin(true);
+    const el = $('#mesinBox'); if (!el || !S.mesinAll) return;
+    const dipakai = S.mesinAll.filter((m) => m.trx_id === t.trx_id && m.sedang_dipakai);
+    const cuci = dipakai.filter((m) => m.jenis === 'Cuci'), kering = dipakai.filter((m) => m.jenis === 'Kering');
+    const bebasK = mesinBebas('Kering'), bebasC = mesinBebas('Cuci');
+    mount(el, html`<div class="row between"><b>Mesin</b><button class="btn btn-sm btn-ghost" data-act="go-mesin">Lihat semua mesin</button></div>
+      ${dipakai.length ? html`<div class="row wrap mt" style="gap:6px">${dipakai.map((m) => html`<span class="badge ${m.jenis === 'Cuci' ? 'blue' : 'warn'}">${m.kode} · ${JENIS_LBL[m.jenis]} · ${num(m.menit_jalan)} mnt</span>`)}</div>`
+        : html`<div class="muted small mt">Belum dijalankan di mesin mana pun.</div>`}
+      <div class="row wrap mt">
+        ${cuci.length ? html`<button class="btn btn-sm btn-blue grow" data-act="keKering" data-id="${t.trx_id}" ${bebasK.length ? '' : 'disabled'}>${icon('box')} Pindahkan ke pengering${bebasK.length ? '' : ' (pengering penuh)'}</button>` : ''}
+        ${!dipakai.length && bebasC.length ? html`<button class="btn btn-sm btn-ghost grow" data-act="posJalankan" data-id="${t.trx_id}" data-jenis="Cuci">${icon('box')} Jalankan di mesin cuci</button>` : ''}
+        ${!cuci.length && !kering.length && bebasK.length ? html`<button class="btn btn-sm btn-ghost grow" data-act="posJalankan" data-id="${t.trx_id}" data-jenis="Kering">Langsung ke pengering</button>` : ''}
+        ${dipakai.map((m) => html`<button class="btn btn-sm btn-ghost" data-act="msnPindah" data-p="${m.pakai_id}" data-k="${m.kode}">${m.kode} macet / hentikan</button>`)}</div>`);
+  }
+
+  // Pilih satu atau beberapa mesin untuk nota yang sudah ada.
+  CL.acts.posJalankan = async (el) => {
+    await muatMesin(true);
+    const jenis = el.dataset.jenis || 'Cuci', id = el.dataset.id, t = CL.trxCache[id];
+    const bebas = mesinBebas(jenis);
+    if (!bebas.length) return toast('Semua ' + JENIS_LBL[jenis].toLowerCase() + ' sedang dipakai.', 'error');
+    S.pilihMsn = [];
+    const perlu = t ? butuhMesin(t.berat_kg, jenis) : 1;
+    modal('Jalankan di ' + JENIS_LBL[jenis].toLowerCase(), html`
+      ${t && t.berat_kg > 0 ? html`<p class="muted small">Berat ${num(t.berat_kg)} kg · kapasitas ${num(kapasitas(jenis))} kg per mesin → disarankan <b>${perlu} mesin</b>.</p>` : ''}
+      <div class="msn-grid" id="msnPilihGrid">${bebas.map((m) => mesinChip(m, false, 'msnPilihToggle'))}</div>
+      <div class="muted small mt" id="msnPilihInfo">Ketuk mesin yang dipakai. Bisa lebih dari satu.</div>
+      <button class="btn btn-primary btn-block mt" data-act="msnPilihSimpan" data-id="${id}" data-jenis="${jenis}" disabled>Jalankan</button>`);
+  };
+  // Pemilihan mesin di dalam modal (bisa lebih dari satu mesin).
+  CL.acts.msnPilihToggle = (el) => {
+    const id = el.dataset.id, i = S.pilihMsn.indexOf(id);
+    if (i >= 0) S.pilihMsn.splice(i, 1); else S.pilihMsn.push(id);
+    el.classList.toggle('on', S.pilihMsn.indexOf(id) >= 0);
+    const kode = S.pilihMsn.map((x) => (S.mesinAll.find((m) => m.mesin_id === x) || {}).kode).filter(Boolean);
+    const info = $('#msnPilihInfo'); if (info) info.textContent = kode.length ? 'Dipilih: ' + kode.join(' + ') : 'Ketuk mesin yang dipakai. Bisa lebih dari satu.';
+    $$('[data-act="msnPilihSimpan"],[data-act="keKeringSimpan"]').forEach((b) => { b.disabled = !S.pilihMsn.length; });
+  };
+  CL.acts.msnPilihSimpan = async (btn) => {
+    const id = btn.dataset.id, jenis = btn.dataset.jenis, ids = S.pilihMsn.slice();
+    if (!ids.length) return;
+    await withBusy(btn, async () => {
+      const r = jenis === 'Kering' && CL.trxCache[id] && S.mesinAll.some((m) => m.trx_id === id && m.sedang_dipakai && m.jenis === 'Cuci')
+        ? await api('lanjutKering', { trx_id: id, mesin_ids: ids }, { write: true })
+        : await api('pakaiMesinBanyak', { trx_id: id, mesin_ids: ids }, { write: true });
+      toast(r.message, r.success ? 'success' : 'error');
+      if (!r.success) return;
+      closeModal(true);
+      if (r.data && r.data.trx) { CL.trxCache[r.data.trx.trx_id] = r.data.trx; trxModal(r.data.trx); }
+      else { await muatMesin(true); const t = CL.trxCache[id]; if (t) mesinNotaRender(t); }
+      if (S.route === 'mesin') P.mesin();
+    });
+  };
+  // Cuci selesai -> pilih pengering. Pemakaian mesin cuci ditutup otomatis.
+  CL.acts.keKering = async (el) => {
+    await muatMesin(true);
+    const id = el.dataset.id, t = CL.trxCache[id], bebas = mesinBebas('Kering');
+    if (!bebas.length) return toast('Semua pengering sedang dipakai. Tunggu salah satunya selesai.', 'error');
+    S.pilihMsn = [];
+    const cuci = S.mesinAll.filter((m) => m.trx_id === id && m.sedang_dipakai && m.jenis === 'Cuci');
+    const perlu = t ? butuhMesin(t.berat_kg, 'Kering') : 1;
+    modal('Pindahkan ke pengering', html`
+      <p class="muted small">Mesin cuci <b>${cuci.map((m) => m.kode).join(' + ') || '—'}</b> akan ditutup sebagai selesai, lalu pengering yang Anda pilih mulai jalan. Status nota naik ke <b>Dikeringkan</b>.</p>
+      ${t && t.berat_kg > 0 ? html`<p class="muted small">Berat ${num(t.berat_kg)} kg · kapasitas pengering ${num(kapasitas('Kering'))} kg → disarankan <b>${perlu} pengering</b>.</p>` : ''}
+      <div class="msn-grid">${bebas.map((m) => mesinChip(m, false, 'msnPilihToggle'))}</div>
+      <div class="muted small mt" id="msnPilihInfo">Ketuk pengering yang dipakai.</div>
+      <button class="btn btn-primary btn-block mt" data-act="keKeringSimpan" data-id="${id}" disabled>Pindahkan sekarang</button>`);
+  };
+  CL.acts.keKeringSimpan = async (btn) => {
+    const ids = S.pilihMsn.slice(); if (!ids.length) return;
+    await withBusy(btn, async () => {
+      const r = await api('lanjutKering', { trx_id: btn.dataset.id, mesin_ids: ids }, { write: true });
+      toast(r.message, r.success ? 'success' : 'error');
+      if (!r.success) return;
+      closeModal(true);
+      S.dirtyOrders = true;
+      if (r.data && r.data.trx) { CL.trxCache[r.data.trx.trx_id] = r.data.trx; trxModal(r.data.trx); }
+      if (S.route === 'mesin') P.mesin();
+    });
+  };
 
   // ---------- foto kondisi barang ----------
   async function fotoLoad(t) {
@@ -862,6 +1069,7 @@
       if (b === 'pos.q') return searchPel();
       if (b === 'pos.tanpaSetrika') { S.pos.tanpaSetrika = el.checked; return; }
       if (b === 'pos.kurir' || b === 'pos.jadwal' || b.startsWith('pos.np.') || b === 'pos.alamat' || b === 'pos.catatan') return;
+      if (b === 'pos.berat') { selfSesuaikanMesin(); return posRefresh(); }
       if (b === 'pos.jarak' || b === 'pos.ongkirManual' || b === 'pos.diskon' || b.startsWith('pos.items.') || b === 'pos.custom' || b === 'pos.diterima') return posRefresh();
     } else if (root === 'ord') { S.ord.q = v; reloadOrders(); }
     else if (root === 'pel') { S.pel.q = v; clearTimeout(S.pelT); S.pelT = setTimeout(async () => { const r = await api('listPelanggan', { q: v, limit: 150 }); if (r.success && S.pelData) { S.pelData.all = r.data; pelList(); const i = $('[data-bind="pel.q"]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } } }, 350); }

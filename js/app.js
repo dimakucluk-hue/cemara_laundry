@@ -144,7 +144,8 @@
     const old = $('#menuPop'); if (old) { old.remove(); return; }
     const u = S.boot.user, m = document.createElement('div'); m.id = 'menuPop'; m.className = 'menu-pop';
     m.innerHTML = html`<div class="who"><b>${u.nama}</b><div class="muted small">@${u.username} · ${ROLE_LBL[u.role]}</div></div>
-      <button data-act="printerForm">${icon('print')} Atur printer</button><button data-act="installApp" id="installBtn" hidden>${icon('upload')} Pasang aplikasi</button><button data-act="pinForm">${icon('shield')} Ganti PIN</button><button data-act="logoutAll">${icon('users')} Keluar dari semua perangkat</button><button data-act="logout" style="color:var(--danger)">${icon('out')} Keluar</button>`.s;
+      <button data-act="printerForm">${icon('print')} Atur printer</button><button data-act="installApp" id="installBtn" hidden>${icon('upload')} Pasang aplikasi</button><button data-act="pinForm">${icon('shield')} Ganti PIN</button><button data-act="logoutAll">${icon('users')} Keluar dari semua perangkat</button><button data-act="logout" style="color:var(--danger)">${icon('out')} Keluar</button>
+      <div class="muted small" style="padding:8px 12px;border-top:1px solid var(--line)">Versi aplikasi <b>${CL.VERSI}</b> · server <b>${CL.VERSI_SERVER || '-'}</b></div>`.s;
     $('#topbar').appendChild(m); e.stopPropagation();
   };
 

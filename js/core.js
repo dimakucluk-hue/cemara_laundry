@@ -4,8 +4,10 @@
 (function () {
   'use strict';
   const CL = (window.CL = { S: { token: null, boot: null }, pages: {}, acts: {}, forms: {} });
+  CL.VERSI = '3.3';   // dinaikkan tiap kali berkas frontend diperbarui — lihat di menu akun
   const URL_GAS = (window.APP_CONFIG || {}).GAS_URL || '';
   CL.configured = !!URL_GAS && !/GANTI|XXXX/.test(URL_GAS);
+  CL.VERSI_SERVER = '';
 
   // ---------- selektor ----------
   CL.$ = (s, r) => (r || document).querySelector(s);
@@ -144,6 +146,7 @@
           const res = await fetch(URL_GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, signal: ctl.signal });
           clearTimeout(to);
           const j = await res.json();
+          if (j && j.v) CL.VERSI_SERVER = j.v;
           if (j.code === 'AUTH' && action !== 'login' && CL.onAuthLost) CL.onAuthLost();
           else if (j.code === 'GANTI_PIN' && CL.onForcePin) CL.onForcePin();
           return j;

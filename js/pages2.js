@@ -350,7 +350,8 @@
     ['Terima cucian pelanggan', ['Buka menu <b>Kasir</b>, pilih tipe order: Self Service, Kiloan Di Tempat, atau Kiloan Antar-Jemput.', 'Ketik nama atau nomor HP pelanggan. Kalau sudah pernah, pilih dari daftar supaya riwayat dan stempelnya ikut.', 'Timbang dulu, lalu isi jumlah kg. Untuk self service, isi jumlah mesin.', 'Centang <b>Tanpa setrika</b> bila pelanggan tidak mau disetrika — alur statusnya otomatis melewati tahap setrika.', 'Untuk antar-jemput, isi alamat dan jarak (km). Ongkir terhitung sendiri; sampai 2 km gratis.', 'Lihat peringatan merah bila pelanggan punya tunggakan. Tanyakan baik-baik sebelum menerima order baru.']],
     ['Foto kondisi barang bila perlu', ['Setelah nota tersimpan, buka notanya di menu <b>Order</b>.', 'Tekan <b>Tambah</b> di bagian “Foto kondisi barang”, potret noda, sobekan, atau warna yang berisiko luntur.', 'Tulis catatan singkat. Foto ini bukti kalau nanti ada komplain.']],
     ['Cetak struk dan label', ['Tekan <b>Cetak struk</b> untuk pelanggan.', 'Tekan <b>Cetak label</b> dan tempelkan pada keranjang atau kantong cucian supaya tidak tertukar.', 'Bisa juga kirim struk berupa gambar ke WhatsApp pelanggan.']],
-    ['Jalankan di mesin', ['Buka nota, tekan <b>Jalankan di mesin</b>, pilih mesin cuci (W1–W4) atau pengering (D1–D4).', 'Kalau mesin macet di tengah jalan, tekan <b>Pindahkan</b> dan pilih mesin lain — riwayat perpindahan tercatat.', 'Mesin yang sedang dipakai berwarna biru di menu Mesin.']],
+    ['Pilih mesin saat menimbang', ['Di layar <b>Kasir</b>, setelah jumlah kg diisi, kartu <b>Mesin cuci & pengering</b> menghitung sendiri berapa mesin yang dibutuhkan.', 'Untuk <b>self service</b>: timbang cucian pelanggan lalu isi kolom <b>Timbangan cucian (kg)</b>. Sampai 8 kg dapat 1 mesin; 12 kg jadi 2 mesin. Jumlah mesin di keranjang dan harganya ikut menyesuaikan sendiri.', 'Self service juga boleh langsung memilih pengering, kalau pelanggan sekalian mengeringkan.', 'Ketuk mesin cuci yang dipakai. Kalau cucian 12 kg sementara satu mesin hanya muat 8 kg, pilih dua mesin.', 'Mesin kuning berarti sedang dipakai nota lain — tertulis nomor notanya dan sudah jalan berapa menit.', 'Mesin baru benar-benar tercatat jalan setelah tombol <b>Simpan Transaksi</b> ditekan.']],
+    ['Pindahkan ke pengering', ['Setelah selesai dicuci, buka notanya di menu <b>Order</b> lalu tekan <b>Pindahkan ke pengering</b> (bisa juga dari menu Mesin, tombol <b>Ke pengering</b>).', 'Pilih pengeringnya. Mesin cuci otomatis dibebaskan dan status nota naik ke Dikeringkan.', 'Kalau semua pengering penuh, cucian boleh menunggu — jangan menandai status lebih maju dari kenyataan.', 'Kalau mesin macet di tengah jalan, tekan <b>macet / hentikan</b> dan pilih mesin lain — riwayatnya tetap tercatat.']],
     ['Naikkan status sesuai kenyataan', ['Buka nota, tekan tombol biru <b>Lanjut</b> untuk menaikkan status satu tahap.', 'Jangan menandai Selesai sebelum cucian benar-benar siap diambil — pelanggan bisa melihat statusnya lewat QR di struk.', 'Nota belum lunas tidak bisa ditandai Selesai. Catat pelunasannya dulu.']],
     ['Serahkan cucian', ['Saat pelanggan mengambil, buka notanya dan tandai <b>Selesai</b>.', 'Nama Anda tercatat sebagai penyerah, dan nama kasir penerima tetap tersimpan. Jadi bila ada masalah, jelas siapa yang melayani.', 'Pastikan sisa tagihan sudah Rp 0.']],
     ['Tutup shift saat pulang', ['Hitung uang tunai di laci, lalu isi di <b>Tutup shift</b>.', 'Kalau selisih, tulis sebabnya di kolom catatan — jangan dibiarkan kosong.', 'Menutup shift otomatis mencatat jam pulang Anda.']]
@@ -783,9 +784,9 @@
     mount($('#msnBody'), html`${Object.keys(grup).map((j) => html`<h3 class="mb">${j === 'Cuci' ? 'Mesin cuci' : j === 'Kering' ? 'Pengering' : j}</h3>
       <div class="list mb">${grup[j].map((m) => html`<div class="card ${m.aktif === true ? '' : 'off'}"><div class="row between">
         <div><b style="font-size:1.1rem">${m.kode}</b> <span class="muted small">${m.nama || ''}</span>
-          <div class="muted small">${m.aktif !== true ? 'Nonaktif' + (m.catatan ? ' — ' + m.catatan : '') : m.sedang_dipakai ? 'Nota ' + m.nota + ' · jalan ' + jam(m.menit_jalan) : 'Siap dipakai'}</div></div>
+          <div class="muted small">${m.aktif !== true ? 'Nonaktif' + (m.catatan ? ' — ' + m.catatan : '') : m.sedang_dipakai ? 'Nota ' + m.nota + (m.nota_pelanggan ? ' · ' + m.nota_pelanggan : '') + (m.nota_berat > 0 ? ' · ' + num(m.nota_berat) + ' kg' : '') + ' · jalan ' + jam(m.menit_jalan) : 'Siap dipakai'}${m.kapasitas_kg ? ' · maks ' + num(m.kapasitas_kg) + ' kg' : ''}</div></div>
         <span class="badge ${m.aktif !== true ? 'gray' : m.sedang_dipakai ? 'warn' : 'ok'}">${m.aktif !== true ? 'Nonaktif' : m.sedang_dipakai ? 'Dipakai' : 'Kosong'}</span></div>
-        <div class="row wrap mt">${m.sedang_dipakai ? html`<button class="btn btn-sm btn-ghost grow" data-act="msnPindah" data-p="${m.pakai_id}" data-k="${m.kode}">Pindah / hentikan</button><button class="btn btn-sm btn-ghost" data-act="openTrx" data-id="${m.trx_id}">Buka nota</button>` : ''}
+        <div class="row wrap mt">${m.sedang_dipakai ? html`${m.jenis === 'Cuci' ? html`<button class="btn btn-sm btn-blue grow" data-act="keKering" data-id="${m.trx_id}">Ke pengering</button>` : ''}<button class="btn btn-sm btn-ghost grow" data-act="msnPindah" data-p="${m.pakai_id}" data-k="${m.kode}">Pindah / hentikan</button><button class="btn btn-sm btn-ghost" data-act="openTrx" data-id="${m.trx_id}">Buka nota</button>` : ''}
           ${isSpv() ? html`<button class="btn btn-sm btn-ghost" data-act="mesinForm" data-id="${m.mesin_id}">Ubah</button>` : ''}</div></div>`)}</div>`)}`);
   }
   async function msnStatistik() {
@@ -800,15 +801,17 @@
   }
   CL.acts.msnBulan = (el) => { if (/^\d{4}-\d{2}$/.test(el.value)) { S.msn.bulan = el.value; P.mesin(); } };
   CL.acts.mesinForm = (el) => {
-    const m = el.dataset.id ? S.mesinAll.find((x) => x.mesin_id === el.dataset.id) : { kode: '', jenis: 'Cuci', nama: '', aktif: true, catatan: '' };
+    const m = el.dataset.id ? S.mesinAll.find((x) => x.mesin_id === el.dataset.id) : { kode: '', jenis: 'Cuci', nama: '', aktif: true, catatan: '', kapasitas_kg: 8 };
     modal(el.dataset.id ? 'Ubah mesin ' + m.kode : 'Mesin baru', html`<form data-form="saveMesin" ${el.dataset.id ? raw('data-id="' + CL.esc(el.dataset.id) + '"') : ''}>
       <div class="grid2">${field('Kode', html`<input type="text" name="kode" required maxlength="8" value="${m.kode}" placeholder="W5" style="text-transform:uppercase">`)}${field('Jenis', html`<select name="jenis">${opts([['Cuci', 'Mesin cuci'], ['Kering', 'Pengering'], ['Setrika', 'Setrika'], ['Lainnya', 'Lainnya']], m.jenis)}</select>`)}</div>
-      ${field('Nama / keterangan', html`<input type="text" name="nama" value="${m.nama || ''}" placeholder="mis. Mesin cuci 8 kg">`)}
+      <div class="grid2">${field('Nama / keterangan', html`<input type="text" name="nama" value="${m.nama || ''}" placeholder="mis. Mesin cuci 8 kg">`)}
+        ${field('Kapasitas (kg)', html`<input type="number" name="kapasitas_kg" min="1" max="50" step="0.5" value="${m.kapasitas_kg || 8}" required>`)}</div>
+      <p class="muted small">Kapasitas dipakai untuk menghitung berapa mesin yang dibutuhkan saat kasir menimbang cucian.</p>
       ${el.dataset.id ? html`${field('Catatan', html`<input type="text" name="catatan" value="${m.catatan || ''}">`)}<label class="check"><input type="checkbox" name="aktif" ${m.aktif === true ? 'checked' : ''}> Aktif (bisa dipakai)</label>` : ''}
       <button class="btn btn-primary btn-block mt" type="submit">Simpan</button></form>`);
   };
   CL.forms.saveMesin = async (form) => {
-    const fd = new FormData(form), d = { kode: fd.get('kode'), jenis: fd.get('jenis'), nama: fd.get('nama'), catatan: fd.get('catatan') };
+    const fd = new FormData(form), d = { kode: fd.get('kode'), jenis: fd.get('jenis'), nama: fd.get('nama'), catatan: fd.get('catatan'), kapasitas_kg: Number(fd.get('kapasitas_kg')) || 0 };
     if (form.dataset.id) { d.mesin_id = form.dataset.id; d.aktif = fd.get('aktif') === 'on'; }
     const r = await api('saveMesin', d, { write: true });
     if (CL.ok(r)) { toast(r.message); closeModal(true); P.mesin(); }
